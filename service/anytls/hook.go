@@ -8,6 +8,7 @@ import (
 
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-tun"
+	"github.com/sagernet/sing/common"
 	"github.com/sagernet/sing/common/buf"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
@@ -107,6 +108,23 @@ func (c *connCounter) Write(p []byte) (int, error) {
 	return c.Conn.Write(p)
 }
 
+// 内核拨号后的结果要转给底层流才会发出 SYNACK：AnyTLS 客户端在复用会话上 3 秒收不到它就关闭会话。
+// 不能改为提供 Upstream()，内核会借它绕过本层直接读写，造成漏计流量和漏审计。
+func (c *connCounter) ConnHandshakeSuccess(remote net.Conn) error {
+	return N.ReportConnHandshakeSuccess(c.Conn, remote)
+}
+
+func (c *connCounter) HandshakeFailure(err error) error {
+	return forwardHandshakeFailure(c.Conn, err)
+}
+
+func forwardHandshakeFailure(conn any, err error) error {
+	if reporter, ok := common.Cast[N.HandshakeFailure](conn); ok {
+		return reporter.HandshakeFailure(err)
+	}
+	return nil
+}
+
 type packetConnCounter struct {
 	N.PacketConn
 	svc         *AnyTLSService
@@ -117,6 +135,14 @@ type packetConnCounter struct {
 	blocked     bool
 	kickVersion uint64
 	verdicts    map[string]bool
+}
+
+func (c *packetConnCounter) PacketConnHandshakeSuccess(remote net.PacketConn) error {
+	return N.ReportPacketConnHandshakeSuccess(c.PacketConn, remote)
+}
+
+func (c *packetConnCounter) HandshakeFailure(err error) error {
+	return forwardHandshakeFailure(c.PacketConn, err)
 }
 
 // ReadPacket implements N.PacketReader to count upload traffic (user -> proxy).

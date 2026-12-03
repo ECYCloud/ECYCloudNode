@@ -41,6 +41,7 @@ type Hysteria2Service struct {
 	onlineSlots    map[string]map[string]struct{}  // uuid -> set of slots
 	slotLastActive map[string]map[string]time.Time // uuid -> slot -> last active time
 	blockedIDs     map[string]bool                 // connection id -> blocked by audit
+	connections    map[string]map[string]struct{}  // uuid -> authenticated connection ids
 	udpSessions    map[string]map[uint32]struct{}  // connection id -> open UDP session ids
 	streams        sync.Map                        // server.HyStream -> *server.StreamStats, for the sniff hook and audit
 	rateLimiters   map[string]*rate.Limiter        // uuid -> per-user speed limiter

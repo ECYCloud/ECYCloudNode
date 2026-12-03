@@ -182,7 +182,45 @@ func (a *hyAuthenticator) Authenticate(addr net.Addr, auth string, tx uint64) (b
 	}
 	limiter.NoteClientIP(user.ClientID, host)
 
-	return true, connectionAuthID(accountAuthID(auth, host, user))
+	id := connectionAuthID(accountAuthID(auth, host, user))
+	a.svc.trackConnection(auth, id)
+	return true, id
+}
+
+// trackConnection 登记一条已认证连接；内核保证每条认证成功的连接结束时都回调 Disconnect。
+func (h *Hysteria2Service) trackConnection(cred, id string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.connections == nil {
+		h.connections = make(map[string]map[string]struct{})
+	}
+	if h.connections[cred] == nil {
+		h.connections[cred] = make(map[string]struct{})
+	}
+	h.connections[cred][id] = struct{}{}
+}
+
+// untrackConnection 注销断开的连接，返回是否还有别的连接占着同一名额：一台设备可同时有多条连接
+// （重连时旧连接要等空闲超时才断），只有最后一条断开才能归还名额。调用方须自行持锁。
+func (h *Hysteria2Service) untrackConnection(id string) bool {
+	cred, host := splitAuthID(id)
+	connections := h.connections[cred]
+	if _, ok := connections[id]; !ok {
+		return false
+	}
+	delete(connections, id)
+	if len(connections) == 0 {
+		delete(h.connections, cred)
+		return false
+	}
+	slot := limiter.OnlineKey(h.users[cred].ClientID, host)
+	for other := range connections {
+		_, otherHost := splitAuthID(other)
+		if authKickVersion(other) == authKickVersion(id) && limiter.OnlineKey(h.users[cred].ClientID, otherHost) == slot {
+			return true
+		}
+	}
+	return false
 }
 
 // slot 解析该凭据在 host 上占用的名额标识，与 Authenticate 同一口径：
@@ -278,8 +316,8 @@ func (h *Hysteria2Service) guardOnline(id string) {
 	}
 }
 
-// releaseOnline 清理连接结束时该归还的状态：名额与断连标记。一个 Hysteria2 会话就是
-// 一台设备，会话结束即可释放；异常离线不会走到这里，由活跃时间过期兜底。
+// releaseOnline 清理连接结束时该归还的状态：名额与断连标记。
+// 异常离线不会走到这里，由活跃时间过期兜底。
 func (h *Hysteria2Service) releaseOnline(id string) {
 	cred, host := splitAuthID(id)
 	h.mu.Lock()
@@ -287,6 +325,9 @@ func (h *Hysteria2Service) releaseOnline(id string) {
 
 	// 连接没了，断连标记再没有流量事件来消费，就地清掉；否则标记表会随来源地址无限增长
 	delete(h.blockedIDs, id)
+	if h.untrackConnection(id) {
+		return
+	}
 
 	slot, _, ok := h.slot(cred, host, authKickVersion(id))
 	if !ok {
