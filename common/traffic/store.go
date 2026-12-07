@@ -5,11 +5,11 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"sync"
 	"time"
@@ -43,16 +43,19 @@ type Report struct {
 	ReconcileReceipt string  `json:"reconcile_receipt,omitempty"`
 }
 
-type Store struct {
-	db      *bolt.DB
-	mu      sync.Mutex
-	queue   []*recordRequest
-	writing bool
-}
+// flushInterval 是内存中累加的流量写入数据库的间隔；断电或进程被强杀时最多丢失这段时间内的计数。
+const flushInterval = time.Second
 
-type recordRequest struct {
-	Usage
-	done chan error
+type Store struct {
+	db        *bolt.DB
+	mu        sync.Mutex
+	pending   map[string][2]int64
+	err       error
+	closed    bool
+	flushMu   sync.Mutex
+	stop      chan struct{}
+	done      chan struct{}
+	closeOnce sync.Once
 }
 
 func Open(path string) (*Store, error) {
@@ -118,10 +121,35 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db: db}, nil
+	s := &Store{db: db, pending: make(map[string][2]int64), stop: make(chan struct{}), done: make(chan struct{})}
+	go s.flushLoop()
+	return s, nil
 }
 
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	s.closeOnce.Do(func() { close(s.stop) })
+	<-s.done
+	// 先拒收再写最后一批，已接受的记录不会落在最后一次落盘之后
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
+	return errors.Join(s.flush(), s.db.Close())
+}
+
+func (s *Store) flushLoop() {
+	defer close(s.done)
+	ticker := time.NewTicker(flushInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-s.stop:
+			return
+		case <-ticker.C:
+			// 失败原因留在 s.err，由后续 Record 返回给连接
+			_ = s.flush()
+		}
+	}
+}
 
 func (s *Store) NeedsInitialization() (bool, error) {
 	var needed bool
@@ -204,66 +232,75 @@ func (s *Store) Record(uid int, upload, download int64, identity ...string) erro
 	if upload == 0 && download == 0 {
 		return nil
 	}
-	request := &recordRequest{Usage: Usage{UID: uid, Upload: upload, Download: download}, done: make(chan error, 1)}
 	if len(identity) > 1 || (len(identity) == 1 && len(identity[0]) > 40) {
 		return fmt.Errorf("invalid traffic identity")
 	}
+	key := usageKey(uid, "")
 	if len(identity) == 1 {
-		request.Identity = identity[0]
+		key = usageKey(uid, identity[0])
 	}
+	// 只在内存累加，由 flushLoop 合并写库：逐条提交会让每个数据块都等两次 fdatasync
 	s.mu.Lock()
-	s.queue = append(s.queue, request)
-	if !s.writing {
-		s.writing = true
-		go s.writeRecords()
+	defer s.mu.Unlock()
+	if s.closed {
+		return fmt.Errorf("traffic state is closed")
 	}
-	s.mu.Unlock()
-	return <-request.done
+	if s.err != nil {
+		return s.err
+	}
+	total := s.pending[string(key)]
+	if upload > math.MaxInt64-total[0] || download > math.MaxInt64-total[1] {
+		return fmt.Errorf("traffic counter overflow")
+	}
+	s.pending[string(key)] = [2]int64{total[0] + upload, total[1] + download}
+	return nil
 }
 
-func (s *Store) writeRecords() {
-	for {
-		s.mu.Lock()
-		if len(s.queue) == 0 {
-			s.writing = false
-			s.mu.Unlock()
-			return
-		}
-		// 排队中的记录全部并进一次提交：每次提交固定两次 fdatasync，按条数分批会让排在后面的连接多等几轮落盘
-		batch := s.queue
-		s.queue = nil
+// flush 把内存中累加的流量并进一次提交；失败时放回内存等下次重试，期间 Record 返回该错误。
+func (s *Store) flush() error {
+	s.flushMu.Lock()
+	defer s.flushMu.Unlock()
+	s.mu.Lock()
+	if len(s.pending) == 0 {
 		s.mu.Unlock()
-		results := make([]error, len(batch))
-		err := s.db.Update(func(tx *bolt.Tx) error {
-			bucket := tx.Bucket(totalsBucket)
-			for i, request := range batch {
-				key := usageKey(request.UID, request.Identity)
-				up, down, err := decodeTotals(bucket.Get(key))
-				if err != nil {
-					return err
-				}
-				if request.Upload > math.MaxInt64-up || request.Download > math.MaxInt64-down {
-					results[i] = fmt.Errorf("traffic counter overflow")
-					continue
-				}
-				if err := bucket.Put(key, encodeTotals(up+request.Upload, down+request.Download)); err != nil {
-					return err
-				}
-			}
-			return nil
-		})
-		for i, request := range batch {
+		return nil
+	}
+	batch := s.pending
+	s.pending = make(map[string][2]int64)
+	s.mu.Unlock()
+	err := s.db.Update(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(totalsBucket)
+		for key, added := range batch {
+			up, down, err := decodeTotals(bucket.Get([]byte(key)))
 			if err != nil {
-				request.done <- err
-			} else {
-				request.done <- results[i]
+				return err
+			}
+			// 加上库内累计后才溢出的部分不入账，也不能拖住同批其它账户
+			if added[0] > math.MaxInt64-up || added[1] > math.MaxInt64-down {
+				continue
+			}
+			if err := bucket.Put([]byte(key), encodeTotals(up+added[0], down+added[1])); err != nil {
+				return err
 			}
 		}
-		runtime.Gosched()
+		return nil
+	})
+	s.mu.Lock()
+	if err != nil {
+		for key, added := range batch {
+			total := s.pending[key]
+			s.pending[key] = [2]int64{total[0] + added[0], total[1] + added[1]}
+		}
 	}
+	s.err = err
+	s.mu.Unlock()
+	return err
 }
 
 func (s *Store) Pending() (*Report, error) {
+	if err := s.flush(); err != nil {
+		return nil, err
+	}
 	var report *Report
 	err := s.db.Update(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket(reportBucket)
@@ -360,6 +397,9 @@ func (s *Store) Pending() (*Report, error) {
 
 // PendingBatches 返回报完当前全部待报账户需要的报告份数。
 func (s *Store) PendingBatches() (int, error) {
+	if err := s.flush(); err != nil {
+		return 0, err
+	}
 	var keys int
 	err := s.db.View(func(tx *bolt.Tx) error {
 		keys = tx.Bucket(totalsBucket).Stats().KeyN
@@ -369,6 +409,9 @@ func (s *Store) PendingBatches() (int, error) {
 }
 
 func (s *Store) Confirm(id string, receipt ...string) error {
+	if err := s.flush(); err != nil {
+		return err
+	}
 	return s.db.Update(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket(reportBucket)
 		var report Report

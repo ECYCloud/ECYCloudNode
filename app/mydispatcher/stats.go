@@ -26,7 +26,7 @@ func (w *SizeStatWriter) Interrupt() {
 	common.Interrupt(w.Writer)
 }
 
-// 官方 dispatcher 的上行通过 Reader 转发，必须在交付出站前落盘。
+// 官方 dispatcher 的上行通过 Reader 转发，必须在交付出站前计入。
 type SizeStatReader struct {
 	Reader buf.Reader
 	Record func(int64) error
