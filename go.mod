@@ -22,7 +22,7 @@ require (
 	github.com/sagernet/sing v0.9.7-0.20261130041537-fdbcdfd4788f
 	github.com/sagernet/sing-box v1.14.7
 	github.com/sagernet/sing-quic v0.7.2-0.20261130061349-ffca1ff8aeb0
-	github.com/sagernet/sing-shadowsocks v0.2.9-0.20260929204512-65740e0f0e3e
+	github.com/sagernet/sing-shadowsocks v0.2.9
 	github.com/sagernet/sing-tun v0.9.7-0.20261130044644-dcdf1d3ba7de
 	github.com/shirou/gopsutil/v4 v4.26.11
 	github.com/sirupsen/logrus v1.10.2
