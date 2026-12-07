@@ -141,7 +141,7 @@ func New(apiConfig *api.Config) *APIClient {
 		if errors.As(err, &v) {
 			// v.Response contains the last response from the server
 			// v.Err contains the original error
-			log.Print(v.Err.Error())
+			log.Error(v.Err.Error())
 		}
 	})
 
@@ -195,13 +195,13 @@ func readLocalRuleList(path string) (LocalRuleList []api.DetectRule) {
 		file, err := os.Open(path)
 		// handle errors while opening
 		if err != nil {
-			log.Printf("Error when opening file: %s", err)
+			log.Errorf("Error when opening file: %s", err)
 			return LocalRuleList
 		}
 		defer func(file *os.File) {
 			err := file.Close()
 			if err != nil {
-				log.Printf("Error when closing file: %s", err)
+				log.Errorf("Error when closing file: %s", err)
 			}
 		}(file)
 
@@ -216,7 +216,7 @@ func readLocalRuleList(path string) (LocalRuleList []api.DetectRule) {
 			}
 			pattern, err := compileDetectRule(line)
 			if err != nil {
-				log.Printf("Invalid local rule pattern %q, skipped: %s", line, err)
+				log.Warnf("Invalid local rule pattern %q, skipped: %s", line, err)
 				continue
 			}
 			LocalRuleList = append(LocalRuleList, api.DetectRule{
@@ -617,7 +617,7 @@ func (c *APIClient) GetNodeRule() (*[]api.DetectRule, error) {
 		// 规则内容由面板管理员填写，一条写坏不能连带整个节点崩溃
 		pattern, err := compileDetectRule(r.Content)
 		if err != nil {
-			log.Printf("Invalid detect rule %d pattern %q, skipped: %s", r.ID, r.Content, err)
+			log.Warnf("Invalid detect rule %d pattern %q, skipped: %s", r.ID, r.Content, err)
 			continue
 		}
 		ruleList = append(ruleList, api.DetectRule{

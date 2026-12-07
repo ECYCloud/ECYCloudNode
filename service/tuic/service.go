@@ -104,15 +104,15 @@ func (s *TuicService) Start() error {
 	// Initial rule list.
 	if !s.config.DisableGetRule && s.rules != nil {
 		if ruleList, err := s.apiClient.GetNodeRule(); err != nil {
-			s.logger.Printf("Get rule list filed: %s", err)
+			s.logger.Errorf("Get rule list filed: %s", err)
 		} else if len(*ruleList) > 0 {
 			if err := s.rules.UpdateRule(s.tag, *ruleList); err != nil {
-				s.logger.Print(err)
+				s.logger.Error(err)
 			}
 		}
 		// Update exempt users
 		if exemptUsers, err := s.apiClient.GetExemptUsers(); err != nil {
-			s.logger.Printf("Get exempt users failed: %s", err)
+			s.logger.Errorf("Get exempt users failed: %s", err)
 		} else {
 			s.rules.UpdateExemptUsers(s.tag, exemptUsers)
 		}
@@ -324,7 +324,7 @@ func (s *TuicService) reloadNode(nodeInfo *api.NodeInfo) error {
 
 	if s.box != nil {
 		if err := s.box.Close(); err != nil {
-			s.logger.Printf("TUIC reload: failed to close old box: %v", err)
+			s.logger.Errorf("TUIC reload: failed to close old box: %v", err)
 		}
 		s.box = nil
 	}

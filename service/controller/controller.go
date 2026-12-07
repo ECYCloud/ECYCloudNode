@@ -189,21 +189,21 @@ func (c *Controller) Start() error {
 
 	// Add Limiter
 	if err := c.AddInboundLimiter(c.Tag, newNodeInfo.SpeedLimit, userInfo, c.config.GlobalDeviceLimitConfig); err != nil {
-		c.logger.Print(err)
+		c.logger.Error(err)
 	}
 
 	// Add Rule Manager
 	if !c.config.DisableGetRule {
 		if ruleList, err := c.apiClient.GetNodeRule(); err != nil {
-			c.logger.Printf("Get rule list filed: %s", err)
+			c.logger.Errorf("Get rule list filed: %s", err)
 		} else if len(*ruleList) > 0 {
 			if err := c.UpdateRule(c.Tag, *ruleList); err != nil {
-				c.logger.Print(err)
+				c.logger.Error(err)
 			}
 		}
 		// Update exempt users
 		if exemptUsers, err := c.apiClient.GetExemptUsers(); err != nil {
-			c.logger.Printf("Get exempt users failed: %s", err)
+			c.logger.Errorf("Get exempt users failed: %s", err)
 		} else {
 			c.dispatcher.RuleManager.UpdateExemptUsers(c.Tag, exemptUsers)
 		}
@@ -345,7 +345,7 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 	// First fetch Node Info
 	newNodeInfo, err := c.apiClient.GetNodeInfo()
 	if err != nil {
-		c.logger.Print(err)
+		c.logger.Error(err)
 		// Track consecutive API failures for recovery
 		if api.IsAPIFailure(err) {
 			c.consecutiveFailures++
@@ -372,7 +372,7 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 	// Update User
 	newUserInfo, err := c.getUserList()
 	if err != nil {
-		c.logger.Print(err)
+		c.logger.Error(err)
 		if api.IsAPIFailure(err) {
 			c.consecutiveFailures++
 			c.lastFailureTime = time.Now()
@@ -398,7 +398,7 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 		oldTag := c.Tag
 		err := c.removeOldTag(oldTag)
 		if err != nil {
-			c.logger.Print(err)
+			c.logger.Error(err)
 			return nil
 		}
 		// Add new tag
@@ -419,13 +419,13 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 		)
 		err = c.addNewTag(newNodeInfo)
 		if err != nil {
-			c.logger.Print(err)
+			c.logger.Error(err)
 			return nil
 		}
 		// Remove Old limiter
 		// 旧 tag 的限速记账清不掉不影响新 inbound 收用户，不能因此中断重建
 		if err = c.DeleteInboundLimiter(oldTag); err != nil {
-			c.logger.Print(err)
+			c.logger.Error(err)
 		}
 	}
 
@@ -434,16 +434,16 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 	if !c.config.DisableGetRule {
 		defer func() {
 			if ruleList, err := c.apiClient.GetNodeRule(); err != nil {
-				c.logger.Printf("Get rule list filed: %s", err)
+				c.logger.Errorf("Get rule list filed: %s", err)
 			} else {
 				// 面板删光规则时返回空列表，也要落地，否则旧规则会一直拦到节点重启
 				if err := c.UpdateRule(c.Tag, *ruleList); err != nil {
-					c.logger.Print(err)
+					c.logger.Error(err)
 				}
 			}
 			// Update exempt users
 			if exemptUsers, err := c.apiClient.GetExemptUsers(); err != nil {
-				c.logger.Printf("Get exempt users failed: %s", err)
+				c.logger.Errorf("Get exempt users failed: %s", err)
 			} else {
 				c.dispatcher.RuleManager.UpdateExemptUsers(c.Tag, exemptUsers)
 			}
@@ -453,13 +453,13 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 	if nodeInfoChanged {
 		err = c.addNewUser(newUserInfo, newNodeInfo)
 		if err != nil {
-			c.logger.Print(err)
+			c.logger.Error(err)
 			return nil
 		}
 
 		// Add Limiter
 		if err := c.AddInboundLimiter(c.Tag, newNodeInfo.SpeedLimit, c.withAutoLimits(newUserInfo), c.config.GlobalDeviceLimitConfig); err != nil {
-			c.logger.Print(err)
+			c.logger.Error(err)
 			return nil
 		}
 		c.setRebuildPending(false)
@@ -473,19 +473,19 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 			}
 			err := c.removeUsers(deletedEmail, c.Tag)
 			if err != nil {
-				c.logger.Print(err)
+				c.logger.Error(err)
 				syncFailed = true
 			}
 		}
 		if len(added) > 0 {
 			err = c.addNewUser(&added, c.nodeInfo)
 			if err != nil {
-				c.logger.Print(err)
+				c.logger.Error(err)
 				syncFailed = true
 			}
 		}
 		if err := c.UpdateInboundLimiter(c.Tag, c.withAutoLimits(newUserInfo), true); err != nil {
-			c.logger.Print(err)
+			c.logger.Error(err)
 			syncFailed = true
 		}
 		c.logger.Printf("%d user deleted, %d user added", len(deleted), len(added))
@@ -738,7 +738,7 @@ func (c *Controller) userInfoMonitor() (err error) {
 	// Get server status
 	CPU, Mem, Disk, Uptime, err := serverstatus.GetSystemInfo()
 	if err != nil {
-		c.logger.Print(err)
+		c.logger.Error(err)
 	}
 	err = c.apiClient.ReportNodeStatus(
 		&api.NodeStatus{
@@ -748,7 +748,7 @@ func (c *Controller) userInfoMonitor() (err error) {
 			Uptime: Uptime,
 		})
 	if err != nil {
-		c.logger.Print(err)
+		c.logger.Error(err)
 	}
 	// Unlock users
 	if c.config.AutoSpeedLimitConfig.Limit > 0 && len(c.limitedUsers) > 0 {
@@ -766,7 +766,7 @@ func (c *Controller) userInfoMonitor() (err error) {
 		}
 		if len(toReleaseUsers) > 0 {
 			if err := c.dispatcher.Limiter.UpdateInboundSpeedLimit(c.Tag, &toReleaseUsers); err != nil {
-				c.logger.Print(err)
+				c.logger.Error(err)
 			}
 		}
 	}
@@ -815,21 +815,21 @@ func (c *Controller) userInfoMonitor() (err error) {
 	}
 	if len(limitedUsers) > 0 {
 		if err := c.dispatcher.Limiter.UpdateInboundSpeedLimit(c.Tag, &limitedUsers); err != nil {
-			c.logger.Print(err)
+			c.logger.Error(err)
 		}
 	}
 	if !c.config.DisableUploadTraffic {
 		if err := c.apiClient.ReportUserTraffic(); err != nil {
-			c.logger.Print(err)
+			c.logger.Error(err)
 		}
 	}
 
 	// Report Online info
 	if onlineDevice, err := c.GetOnlineDevice(c.Tag); err != nil {
-		c.logger.Print(err)
+		c.logger.Error(err)
 	} else {
 		if err = c.apiClient.ReportNodeOnlineUsers(onlineDevice); err != nil {
-			c.logger.Print(err)
+			c.logger.Error(err)
 		} else if len(*onlineDevice) > 0 {
 			sample := (*onlineDevice)[0]
 			identity := fmt.Sprintf("IP=%s", sample.IP)
@@ -847,17 +847,17 @@ func (c *Controller) userInfoMonitor() (err error) {
 		}
 		if kicks := limiter.TakeDeviceKicks(c.Tag); len(kicks) > 0 {
 			if err = c.apiClient.ReportKickedUsers(&kicks); err != nil {
-				c.logger.Print(err)
+				c.logger.Error(err)
 			}
 		}
 	}
 
 	// Report Illegal user
 	if detectResult, err := c.GetDetectResult(c.Tag); err != nil {
-		c.logger.Print(err)
+		c.logger.Error(err)
 	} else if len(*detectResult) > 0 {
 		if err = c.apiClient.ReportIllegal(detectResult); err != nil {
-			c.logger.Print(err)
+			c.logger.Error(err)
 		} else {
 			sample := (*detectResult)[0]
 			c.logger.Printf(
@@ -902,12 +902,12 @@ func (c *Controller) certMonitor() error {
 		case "dns", "http", "tls":
 			lego, err := mylego.New(c.config.CertConfig)
 			if err != nil {
-				c.logger.Print(err)
+				c.logger.Error(err)
 			}
 			// Xray-core supports the OcspStapling certification hot renew
 			_, _, _, err = lego.RenewCert()
 			if err != nil {
-				c.logger.Print(err)
+				c.logger.Error(err)
 			}
 		}
 	}

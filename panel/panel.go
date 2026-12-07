@@ -159,6 +159,10 @@ func (p *Panel) loadCore(panelConfig *Config) (*core.Instance, error) {
 	}
 	coreLogConfig.LogLevel = logConfig.Level
 	coreLogConfig.AccessLog = logConfig.AccessPath
+	// 没有指定访问日志文件时，内核的访问记录与节点自身日志一样只在 info / debug 输出
+	if level := strings.ToLower(logConfig.Level); logConfig.AccessPath == "" && level != "info" && level != "debug" {
+		coreLogConfig.AccessLog = "none"
+	}
 	coreLogConfig.ErrorLog = logConfig.ErrorPath
 
 	// DNS config

@@ -29,7 +29,7 @@ func NewTask(apiClient api.API, nodeID int, logger *log.Entry) *task.Periodic {
 
 			config, err := apiClient.GetUnlockCheckConfig()
 			if err != nil {
-				logger.Printf("[UnlockCheck] Node %d: Failed to get unlock check config: %v", nodeID, err)
+				logger.Errorf("[UnlockCheck] Node %d: Failed to get unlock check config: %v", nodeID, err)
 				return nil
 			}
 			if !config.Enabled || config.CheckInterval <= 0 {
@@ -58,7 +58,7 @@ func NewTask(apiClient api.API, nodeID int, logger *log.Entry) *task.Periodic {
 			logger.Printf("[UnlockCheck] Node %d: Reporting results for %d nodes: %v", nodeID, len(allNodeIDs), allNodeIDs)
 			for _, targetNodeID := range allNodeIDs {
 				if err := apiClient.ReportUnlockCheckResultForNode(targetNodeID, resultJSON); err != nil {
-					logger.Printf("[UnlockCheck] Node %d: Failed to report for node %d: %v", nodeID, targetNodeID, err)
+					logger.Errorf("[UnlockCheck] Node %d: Failed to report for node %d: %v", nodeID, targetNodeID, err)
 				} else {
 					logger.Printf("[UnlockCheck] Node %d: Reported successfully for node %d", nodeID, targetNodeID)
 					MarkNodeReported(host, targetNodeID)

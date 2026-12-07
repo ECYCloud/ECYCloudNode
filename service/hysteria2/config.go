@@ -148,12 +148,12 @@ func (h *Hysteria2Service) certMonitor() error {
 	case "dns", "http", "tls":
 		lego, err := mylego.New(h.config.CertConfig)
 		if err != nil {
-			h.logger.Print(err)
+			h.logger.Error(err)
 			return nil
 		}
 		certPath, keyPath, ok, err := lego.RenewCert()
 		if err != nil {
-			h.logger.Print(err)
+			h.logger.Error(err)
 			return nil
 		}
 		// ok == true means the certificate was actually renewed on disk.
@@ -162,7 +162,7 @@ func (h *Hysteria2Service) certMonitor() error {
 		if ok {
 			h.logger.Infof("Hysteria2 certificate renewed for %s, reloading server (cert=%s, key=%s)", h.config.CertConfig.CertDomain, certPath, keyPath)
 			if err := h.reloadNode(current); err != nil {
-				h.logger.Printf("Hysteria2 certificate reload failed: %v", err)
+				h.logger.Errorf("Hysteria2 certificate reload failed: %v", err)
 			}
 		}
 	}

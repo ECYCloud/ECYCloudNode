@@ -268,24 +268,24 @@ func (h *Hysteria2Service) userMonitor() error {
 	if !h.config.DisableUploadTraffic {
 		defer func() {
 			if err := h.apiClient.ReportUserTraffic(); err != nil {
-				h.logger.Print(err)
+				h.logger.Error(err)
 			}
 		}()
 	}
 
 	CPU, Mem, Disk, Uptime, err := serverstatus.GetSystemInfo()
 	if err != nil {
-		h.logger.Print(err)
+		h.logger.Error(err)
 	} else {
 		if err = h.apiClient.ReportNodeStatus(&api.NodeStatus{CPU: CPU, Mem: Mem, Disk: Disk, Uptime: Uptime}); err != nil {
-			h.logger.Print(err)
+			h.logger.Error(err)
 		}
 	}
 
 	// Update User
 	newUserInfo, err := h.apiClient.GetUserList()
 	if err != nil {
-		h.logger.Print(err)
+		h.logger.Error(err)
 		// Track consecutive API failures for recovery
 		if api.IsAPIFailure(err) {
 			failures := h.consecutiveFailures.Add(1)
@@ -303,16 +303,16 @@ func (h *Hysteria2Service) userMonitor() error {
 	// Check Rule
 	if !h.config.DisableGetRule && h.rules != nil {
 		if ruleList, err := h.apiClient.GetNodeRule(); err != nil {
-			h.logger.Printf("Get rule list filed: %s", err)
+			h.logger.Errorf("Get rule list filed: %s", err)
 		} else {
 			// 面板删光规则时返回空列表，也要落地，否则旧规则会一直拦到节点重启
 			if err := h.rules.UpdateRule(h.tag, *ruleList); err != nil {
-				h.logger.Print(err)
+				h.logger.Error(err)
 			}
 		}
 		// Update exempt users
 		if exemptUsers, err := h.apiClient.GetExemptUsers(); err != nil {
-			h.logger.Printf("Get exempt users failed: %s", err)
+			h.logger.Errorf("Get exempt users failed: %s", err)
 		} else {
 			h.rules.UpdateExemptUsers(h.tag, exemptUsers)
 		}
@@ -320,21 +320,21 @@ func (h *Hysteria2Service) userMonitor() error {
 
 	onlineUsers := h.collectUsage()
 	if err = h.apiClient.ReportNodeOnlineUsers(&onlineUsers); err != nil {
-		h.logger.Print(err)
+		h.logger.Error(err)
 	}
 	if kicks := L.TakeDeviceKicks(h.tag); len(kicks) > 0 {
 		if err = h.apiClient.ReportKickedUsers(&kicks); err != nil {
-			h.logger.Print(err)
+			h.logger.Error(err)
 		}
 	}
 
 	// Report Illegal user
 	if h.rules != nil {
 		if detectResult, err := h.rules.GetDetectResult(h.tag); err != nil {
-			h.logger.Print(err)
+			h.logger.Error(err)
 		} else if len(*detectResult) > 0 {
 			if err = h.apiClient.ReportIllegal(detectResult); err != nil {
-				h.logger.Print(err)
+				h.logger.Error(err)
 			} else {
 				h.logger.Printf("Report %d illegal behaviors", len(*detectResult))
 			}
@@ -356,7 +356,7 @@ func (h *Hysteria2Service) nodeMonitor() error {
 
 	nodeInfo, err := h.apiClient.GetNodeInfo()
 	if err != nil {
-		h.logger.Print(err)
+		h.logger.Error(err)
 		// Track consecutive API failures for recovery
 		if api.IsAPIFailure(err) {
 			failures := h.consecutiveFailures.Add(1)
@@ -394,7 +394,7 @@ func (h *Hysteria2Service) nodeMonitor() error {
 	}
 
 	if err := h.reloadNode(nodeInfo); err != nil {
-		h.logger.Printf("Hysteria2 node reload failed: %v", err)
+		h.logger.Errorf("Hysteria2 node reload failed: %v", err)
 	}
 
 	return nil

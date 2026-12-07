@@ -74,6 +74,27 @@ func getConfig() *viper.Viper {
 	return config
 }
 
+// setLogLevel 让节点自身的日志与内核共用 Log.Level，与内核一样不分大小写，未填或无法识别时同为 warning。
+func setLogLevel(config *panel.Config) {
+	level := "warning"
+	if config.LogConfig != nil && config.LogConfig.Level != "" {
+		level = strings.ToLower(config.LogConfig.Level)
+	}
+	log.SetReportCaller(level == "debug")
+	switch level {
+	case "debug":
+		log.SetLevel(log.DebugLevel)
+	case "info":
+		log.SetLevel(log.InfoLevel)
+	case "error":
+		log.SetLevel(log.ErrorLevel)
+	case "none":
+		log.SetLevel(log.PanicLevel)
+	default:
+		log.SetLevel(log.WarnLevel)
+	}
+}
+
 func run() error {
 	showVersion()
 
@@ -83,9 +104,7 @@ func run() error {
 		return fmt.Errorf("Parse config file %v failed: %s \n", cfgFile, err)
 	}
 
-	if panelConfig.LogConfig != nil && panelConfig.LogConfig.Level == "debug" {
-		log.SetReportCaller(true)
-	}
+	setLogLevel(panelConfig)
 
 	// Create initial panel instance.
 	p := panel.New(panelConfig)
@@ -144,11 +163,7 @@ func run() error {
 		// Delete old instance and trigger GC
 		runtime.GC()
 
-		if newPanelConfig.LogConfig != nil && newPanelConfig.LogConfig.Level == "debug" {
-			log.SetReportCaller(true)
-		} else {
-			log.SetReportCaller(false)
-		}
+		setLogLevel(newPanelConfig)
 
 		// Swap to the new config and panel instance.
 		panelConfig = newPanelConfig

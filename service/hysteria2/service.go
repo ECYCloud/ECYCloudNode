@@ -100,15 +100,15 @@ func (h *Hysteria2Service) Start() error {
 	// Initial rule list.
 	if !h.config.DisableGetRule && h.rules != nil {
 		if ruleList, err := h.apiClient.GetNodeRule(); err != nil {
-			h.logger.Printf("Get rule list filed: %s", err)
+			h.logger.Errorf("Get rule list filed: %s", err)
 		} else if len(*ruleList) > 0 {
 			if err := h.rules.UpdateRule(h.tag, *ruleList); err != nil {
-				h.logger.Print(err)
+				h.logger.Error(err)
 			}
 		}
 		// Update exempt users
 		if exemptUsers, err := h.apiClient.GetExemptUsers(); err != nil {
-			h.logger.Printf("Get exempt users failed: %s", err)
+			h.logger.Errorf("Get exempt users failed: %s", err)
 		} else {
 			h.rules.UpdateExemptUsers(h.tag, exemptUsers)
 		}
@@ -361,7 +361,7 @@ func (h *Hysteria2Service) reloadNode(nodeInfo *api.NodeInfo) error {
 
 	if h.server != nil {
 		if err := h.server.Close(); err != nil {
-			h.logger.Printf("Hysteria2 reload: failed to close old server: %v", err)
+			h.logger.Errorf("Hysteria2 reload: failed to close old server: %v", err)
 		}
 		h.server = nil
 	}

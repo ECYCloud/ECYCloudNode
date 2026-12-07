@@ -181,18 +181,18 @@ func (s *TuicService) certMonitor() error {
 	case "dns", "http", "tls":
 		lego, err := mylego.New(s.config.CertConfig)
 		if err != nil {
-			s.logger.Print(err)
+			s.logger.Error(err)
 			return nil
 		}
 		certPath, keyPath, ok, err := lego.RenewCert()
 		if err != nil {
-			s.logger.Print(err)
+			s.logger.Error(err)
 			return nil
 		}
 		if ok {
 			s.logger.Infof("TUIC certificate renewed for %s, reloading node (cert=%s, key=%s)", s.config.CertConfig.CertDomain, certPath, keyPath)
 			if err := s.reloadNode(current); err != nil {
-				s.logger.Printf("TUIC certificate reload failed: %v", err)
+				s.logger.Errorf("TUIC certificate reload failed: %v", err)
 			}
 		}
 	}

@@ -341,23 +341,23 @@ func (s *AnyTLSService) userMonitor() error {
 	if !s.config.DisableUploadTraffic {
 		defer func() {
 			if err := s.apiClient.ReportUserTraffic(); err != nil {
-				s.logger.Print(err)
+				s.logger.Error(err)
 			}
 		}()
 	}
 
 	CPU, Mem, Disk, Uptime, err := serverstatus.GetSystemInfo()
 	if err != nil {
-		s.logger.Print(err)
+		s.logger.Error(err)
 	} else {
 		if err = s.apiClient.ReportNodeStatus(&api.NodeStatus{CPU: CPU, Mem: Mem, Disk: Disk, Uptime: Uptime}); err != nil {
-			s.logger.Print(err)
+			s.logger.Error(err)
 		}
 	}
 
 	newUserInfo, err := s.apiClient.GetUserList()
 	if err != nil {
-		s.logger.Print(err)
+		s.logger.Error(err)
 		// Track consecutive API failures for recovery
 		if api.IsAPIFailure(err) {
 			failures := s.consecutiveFailures.Add(1)
@@ -380,16 +380,16 @@ func (s *AnyTLSService) userMonitor() error {
 	// Check Rule
 	if !s.config.DisableGetRule && s.rules != nil {
 		if ruleList, err := s.apiClient.GetNodeRule(); err != nil {
-			s.logger.Printf("Get rule list filed: %s", err)
+			s.logger.Errorf("Get rule list filed: %s", err)
 		} else {
 			// 面板删光规则时返回空列表，也要落地，否则旧规则会一直拦到节点重启
 			if err := s.rules.UpdateRule(s.tag, *ruleList); err != nil {
-				s.logger.Print(err)
+				s.logger.Error(err)
 			}
 		}
 		// Update exempt users
 		if exemptUsers, err := s.apiClient.GetExemptUsers(); err != nil {
-			s.logger.Printf("Get exempt users failed: %s", err)
+			s.logger.Errorf("Get exempt users failed: %s", err)
 		} else {
 			s.rules.UpdateExemptUsers(s.tag, exemptUsers)
 		}
@@ -397,21 +397,21 @@ func (s *AnyTLSService) userMonitor() error {
 
 	onlineUsers := s.collectUsage()
 	if err = s.apiClient.ReportNodeOnlineUsers(&onlineUsers); err != nil {
-		s.logger.Print(err)
+		s.logger.Error(err)
 	}
 	if kicks := limiter.TakeDeviceKicks(s.tag); len(kicks) > 0 {
 		if err = s.apiClient.ReportKickedUsers(&kicks); err != nil {
-			s.logger.Print(err)
+			s.logger.Error(err)
 		}
 	}
 
 	// Report Illegal user
 	if s.rules != nil {
 		if detectResult, err := s.rules.GetDetectResult(s.tag); err != nil {
-			s.logger.Print(err)
+			s.logger.Error(err)
 		} else if len(*detectResult) > 0 {
 			if err = s.apiClient.ReportIllegal(detectResult); err != nil {
-				s.logger.Print(err)
+				s.logger.Error(err)
 			} else {
 				s.logger.Printf("Report %d illegal behaviors", len(*detectResult))
 			}
@@ -431,7 +431,7 @@ func (s *AnyTLSService) nodeMonitor() error {
 
 	nodeInfo, err := s.apiClient.GetNodeInfo()
 	if err != nil {
-		s.logger.Print(err)
+		s.logger.Error(err)
 		// Track consecutive API failures for recovery
 		if api.IsAPIFailure(err) {
 			failures := s.consecutiveFailures.Add(1)
@@ -467,7 +467,7 @@ func (s *AnyTLSService) nodeMonitor() error {
 	}
 
 	if err := s.reloadNode(nodeInfo); err != nil {
-		s.logger.Printf("AnyTLS node reload failed: %v", err)
+		s.logger.Errorf("AnyTLS node reload failed: %v", err)
 	}
 
 	return nil
