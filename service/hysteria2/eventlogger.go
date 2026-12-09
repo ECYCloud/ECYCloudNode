@@ -108,7 +108,7 @@ func (l *hyEventLogger) Disconnect(addr net.Addr, id string, err error) {
 
 	if err != nil {
 		fields["err"] = err
-		l.logger().WithFields(fields).Warn("Hysteria2 client disconnected with error")
+		l.logger().WithFields(fields).Info("Hysteria2 client disconnected with error")
 	} else {
 		l.logger().WithFields(fields).Info("Hysteria2 client disconnected")
 	}
@@ -162,7 +162,7 @@ func (l *hyEventLogger) TCPError(addr net.Addr, id, reqAddr string, err error) {
 	}
 	if err != nil {
 		fields["err"] = err
-		l.logger().WithFields(fields).Warn("Hysteria2 TCP error")
+		l.logger().WithFields(fields).Info("Hysteria2 TCP error")
 	} else {
 		l.logger().WithFields(fields).Debug("Hysteria2 TCP error")
 	}
@@ -277,7 +277,7 @@ func (l *hyEventLogger) UDPError(addr net.Addr, id string, sessionID uint32, err
 	}
 	if err != nil {
 		fields["err"] = err
-		l.logger().WithFields(fields).Warn("Hysteria2 UDP error")
+		l.logger().WithFields(fields).Info("Hysteria2 UDP error")
 	} else {
 		l.logger().WithFields(fields).Debug("Hysteria2 UDP error")
 	}

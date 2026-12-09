@@ -235,7 +235,7 @@ func (c *Controller) Start() error {
 	)
 
 	// Check cert service in need
-	// 只根据面板下发的节点配置判断是否启用 REALITY；本地 Config 不再参与 REALITY 逻辑
+	// 只根据面板下发的节点配置判断是否启用 REALITY
 	if c.nodeInfo.EnableTLS && !c.nodeInfo.EnableREALITY {
 		c.tasks = append(c.tasks, periodicTask{
 			tag: "cert monitor",
@@ -542,8 +542,7 @@ func (c *Controller) triggerRecovery() {
 	}()
 }
 
-// sameNodeRuleTag 是同节点路由规则的 RuleTag。添加与移除必须用同一个名字，
-// 分散成字面量曾导致 Close 删的规则和 addNewTag 加的规则对不上。
+// sameNodeRuleTag 是同节点路由规则的 RuleTag。添加与移除必须用同一个名字。
 func sameNodeRuleTag(tag string) string {
 	return "ecycloudnode-same-node-" + tag
 }

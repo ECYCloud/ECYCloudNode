@@ -438,9 +438,6 @@ func (p *Panel) newNodeService(server *core.Instance, nodeConfig *NodesConfig) s
 			log.Panicf("Read Controller Config Failed")
 		}
 	}
-	// 证书相关配置改为完全由面板下发和自动推导，不再支持通过
-	// config.yml 的 ControllerConfig.CertConfig 手动填写。为避免旧
-	// 配置产生干扰，这里直接丢弃来自本地配置文件的 CertConfig。
 	controllerConfig.CertConfig = nil
 
 	var svc service.Service
@@ -498,8 +495,7 @@ func (p *Panel) newNodeService(server *core.Instance, nodeConfig *NodesConfig) s
 
 	nodeInfo, err := apiClient.GetNodeInfo()
 	if err != nil {
-		// 对于单个节点的拉取失败，不再直接 panic 终止整个进程，而是
-		// 打印错误并跳过该节点，保证其它已正确配置的节点仍然可以正常
+		// 对于单个节点的拉取失败，打印错误并跳过该节点，保证其它已正确配置的节点仍然可以正常
 		// 启动和提供服务。
 		apiCfg := nodeConfig.ApiConfig
 		log.Errorf("Get node info failed, skip this node (ApiHost=%s, NodeID=%s): %v",

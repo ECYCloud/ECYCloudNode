@@ -34,11 +34,6 @@ func IsAPIFailure(err error) bool {
 }
 
 // Config API config
-//
-// VLESS 相关配置（是否启用 VLESS、flow 等）不再从本地配置文件读取，
-// 而是完全由面板的 custom_config / NodeType 决定。这样可以避免面板与
-// ECYCloudNode 配置不一致带来的混乱，因此这里不再包含任何与 VLESS 开关相关
-// 的字段。
 type Config struct {
 	TrafficDir string `mapstructure:"TrafficDir"`
 	APIHost    string `mapstructure:"ApiHost"`

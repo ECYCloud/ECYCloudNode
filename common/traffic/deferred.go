@@ -267,7 +267,7 @@ func pruneDeferred(tx *bolt.Tx) error {
 
 // 恢复历史时只留存待核对项，不再次消费已确认的本地计数。
 func (s *Store) RememberDeferred(report *Report, receipt string) error {
-	return s.db.Update(func(tx *bolt.Tx) error { return rememberDeferred(tx, report, receipt) })
+	return s.update(func(tx *bolt.Tx) error { return rememberDeferred(tx, report, receipt) })
 }
 
 // 恢复响应丢失后，先从面板最后的签名重建隔离记录，再推进后续报告。
@@ -279,7 +279,7 @@ func (s *Store) RememberDeferredConfirmation(id, receipt string) error {
 	if ack.ID != id {
 		return fmt.Errorf("traffic progress does not match deferred confirmation")
 	}
-	return s.db.Update(func(tx *bolt.Tx) error {
+	return s.update(func(tx *bolt.Tx) error {
 		data := tx.Bucket(historyBucket).Get([]byte("after:" + ack.PreviousID))
 		// 待报由 Confirm 原子处理；新建空文件也没有可重建的历史正文。
 		if data == nil {
@@ -295,7 +295,7 @@ func (s *Store) RememberDeferredConfirmation(id, receipt string) error {
 
 func (s *Store) DeferredReports() ([]DeferredReport, error) {
 	var reports []DeferredReport
-	err := s.db.View(func(tx *bolt.Tx) error {
+	err := s.view(func(tx *bolt.Tx) error {
 		return tx.Bucket(deferredBucket).ForEach(func(_, value []byte) error {
 			var report DeferredReport
 			if err := json.Unmarshal(value, &report); err != nil {
@@ -310,7 +310,7 @@ func (s *Store) DeferredReports() ([]DeferredReport, error) {
 
 func (s *Store) DeferredMerge() (*Report, error) {
 	var report *Report
-	err := s.db.View(func(tx *bolt.Tx) error {
+	err := s.view(func(tx *bolt.Tx) error {
 		cursor := tx.Bucket(deferredBucket).Cursor()
 		for _, value := cursor.First(); value != nil; _, value = cursor.Next() {
 			var held DeferredReport

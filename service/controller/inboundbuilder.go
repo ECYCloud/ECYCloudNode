@@ -192,7 +192,7 @@ func InboundBuilder(config *Config, nodeInfo *api.NodeInfo, tag string) (*core.I
 
 	// Build TLS and REALITY settings
 	var isREALITY bool
-	// 现在的逻辑：**只使用 SSPanel 下发的 Reality 配置，不再从 config.yml 中回退任何公钥/私钥/short_id**
+	// **只使用 SSPanel 下发的 Reality 配置**
 	if nodeInfo.REALITYConfig != nil && nodeInfo.EnableREALITY {
 		r := nodeInfo.REALITYConfig
 		// 服务端必需字段：Dest 与 PrivateKey 必须由面板提供

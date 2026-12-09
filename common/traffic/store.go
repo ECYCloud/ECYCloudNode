@@ -23,7 +23,17 @@ var reportKey = []byte("pending")
 var cursorKey = []byte("cursor")
 var confirmedKey = []byte("confirmed")
 var historyBucket = []byte("confirmed_reports")
+var historyTimesBucket = []byte("confirmed_report_times")
 var initializedKey = []byte("initialized")
+
+// 面板回滚到比 historyRetention 更早的进度后，本节点不再有可补报的存档。
+const historyRetention = 3 * 24 * time.Hour
+
+// 空闲页不足 compactMinFree 或不到文件一半时不重写文件。
+const compactMinFree = 16 << 20
+
+// 空闲页表不随提交写盘：清理存档后它有数十万项，每秒提交都要整份重写。
+var dbOptions = &bolt.Options{Timeout: time.Second, NoFreelistSync: true}
 
 // maxReportUsers 是面板每份流量报告接受的账户数上限。
 const maxReportUsers = 1000
@@ -44,7 +54,7 @@ type Report struct {
 }
 
 // flushInterval 是内存中累加的流量写入数据库的间隔；断电或进程被强杀时最多丢失这段时间内的计数。
-const flushInterval = time.Second
+const flushInterval = 10 * time.Second
 
 type Store struct {
 	db        *bolt.DB
@@ -52,6 +62,7 @@ type Store struct {
 	pending   map[string][2]int64
 	err       error
 	closed    bool
+	dbMu      sync.RWMutex
 	flushMu   sync.Mutex
 	stop      chan struct{}
 	done      chan struct{}
@@ -77,7 +88,8 @@ func Open(path string) (*Store, error) {
 	} else if !os.IsNotExist(err) {
 		return nil, err
 	}
-	db, err := bolt.Open(path, 0600, &bolt.Options{Timeout: time.Second})
+	_ = os.Remove(path + compactSuffix)
+	db, err := bolt.Open(path, 0600, dbOptions)
 	if err != nil {
 		return nil, err
 	}
@@ -93,6 +105,20 @@ func Open(path string) (*Store, error) {
 			return err
 		}
 		if _, err := tx.CreateBucketIfNotExists(deferredBucket); err != nil {
+			return err
+		}
+		times, err := tx.CreateBucketIfNotExists(historyTimesBucket)
+		if err != nil {
+			return err
+		}
+		// 没有时间的存档写入时间未知，从现在起计，保证不会提前清掉保留期内的存档。
+		now := encodeTime(deferredNow())
+		if err := tx.Bucket(historyBucket).ForEach(func(key, _ []byte) error {
+			if times.Get(key) != nil {
+				return nil
+			}
+			return times.Put(key, now)
+		}); err != nil {
 			return err
 		}
 		metadata, err := tx.CreateBucketIfNotExists(reportBucket)
@@ -133,7 +159,22 @@ func (s *Store) Close() error {
 	s.mu.Lock()
 	s.closed = true
 	s.mu.Unlock()
-	return errors.Join(s.flush(), s.db.Close())
+	err := s.flush()
+	s.dbMu.Lock()
+	defer s.dbMu.Unlock()
+	return errors.Join(err, s.db.Close())
+}
+
+func (s *Store) view(fn func(*bolt.Tx) error) error {
+	s.dbMu.RLock()
+	defer s.dbMu.RUnlock()
+	return s.db.View(fn)
+}
+
+func (s *Store) update(fn func(*bolt.Tx) error) error {
+	s.dbMu.RLock()
+	defer s.dbMu.RUnlock()
+	return s.db.Update(fn)
 }
 
 func (s *Store) flushLoop() {
@@ -153,7 +194,7 @@ func (s *Store) flushLoop() {
 
 func (s *Store) NeedsInitialization() (bool, error) {
 	var needed bool
-	err := s.db.View(func(tx *bolt.Tx) error {
+	err := s.view(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket(reportBucket)
 		key, _ := tx.Bucket(totalsBucket).Cursor().First()
 		needed = bucket.Get(initializedKey) == nil && bucket.Get(confirmedKey) == nil &&
@@ -171,7 +212,7 @@ func (s *Store) Initialize(id string) error {
 			return fmt.Errorf("invalid initial traffic confirmation")
 		}
 	}
-	return s.db.Update(func(tx *bolt.Tx) error {
+	return s.update(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket(reportBucket)
 		key, _ := tx.Bucket(totalsBucket).Cursor().First()
 		if bucket.Get(initializedKey) != nil || bucket.Get(confirmedKey) != nil || bucket.Get(reportKey) != nil || key != nil {
@@ -186,7 +227,7 @@ func (s *Store) Initialize(id string) error {
 
 func (s *Store) Confirmed() (string, error) {
 	var id string
-	err := s.db.View(func(tx *bolt.Tx) error {
+	err := s.view(func(tx *bolt.Tx) error {
 		id = string(tx.Bucket(reportBucket).Get(confirmedKey))
 		return nil
 	})
@@ -195,7 +236,7 @@ func (s *Store) Confirmed() (string, error) {
 
 func (s *Store) RecoverAfter(id string) (*Report, error) {
 	var report *Report
-	err := s.db.View(func(tx *bolt.Tx) error {
+	err := s.view(func(tx *bolt.Tx) error {
 		data := tx.Bucket(historyBucket).Get([]byte("after:" + id))
 		if data == nil {
 			return fmt.Errorf("panel traffic progress differs; required confirmed report is unavailable locally")
@@ -268,7 +309,7 @@ func (s *Store) flush() error {
 	batch := s.pending
 	s.pending = make(map[string][2]int64)
 	s.mu.Unlock()
-	err := s.db.Update(func(tx *bolt.Tx) error {
+	err := s.update(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket(totalsBucket)
 		for key, added := range batch {
 			up, down, err := decodeTotals(bucket.Get([]byte(key)))
@@ -302,7 +343,7 @@ func (s *Store) Pending() (*Report, error) {
 		return nil, err
 	}
 	var report *Report
-	err := s.db.Update(func(tx *bolt.Tx) error {
+	err := s.update(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket(reportBucket)
 		if data := bucket.Get(reportKey); data != nil {
 			if err := json.Unmarshal(data, &report); err != nil {
@@ -401,7 +442,7 @@ func (s *Store) PendingBatches() (int, error) {
 		return 0, err
 	}
 	var keys int
-	err := s.db.View(func(tx *bolt.Tx) error {
+	err := s.view(func(tx *bolt.Tx) error {
 		keys = tx.Bucket(totalsBucket).Stats().KeyN
 		return nil
 	})
@@ -412,7 +453,7 @@ func (s *Store) Confirm(id string, receipt ...string) error {
 	if err := s.flush(); err != nil {
 		return err
 	}
-	return s.db.Update(func(tx *bolt.Tx) error {
+	err := s.update(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket(reportBucket)
 		var report Report
 		if err := json.Unmarshal(bucket.Get(reportKey), &report); err != nil || report.ID != id {
@@ -433,7 +474,11 @@ func (s *Store) Confirm(id string, receipt ...string) error {
 			if err != nil {
 				return err
 			}
-			if err := tx.Bucket(historyBucket).Put([]byte("after:"+report.PreviousID), data); err != nil {
+			key := []byte("after:" + report.PreviousID)
+			if err := tx.Bucket(historyBucket).Put(key, data); err != nil {
+				return err
+			}
+			if err := tx.Bucket(historyTimesBucket).Put(key, encodeTime(deferredNow())); err != nil {
 				return err
 			}
 		}
@@ -455,8 +500,115 @@ func (s *Store) Confirm(id string, receipt ...string) error {
 		if err := bucket.Put(confirmedKey, []byte(report.ID)); err != nil {
 			return err
 		}
-		return bucket.Delete(reportKey)
+		if err := bucket.Delete(reportKey); err != nil {
+			return err
+		}
+		return pruneHistory(tx)
 	})
+	if err == nil {
+		s.compact()
+	}
+	return err
+}
+
+func pruneHistory(tx *bolt.Tx) error {
+	times := tx.Bucket(historyTimesBucket)
+	cutoff := deferredNow().Add(-historyRetention).Unix()
+	var expired [][]byte
+	if err := times.ForEach(func(key, value []byte) error {
+		if len(value) != 8 {
+			return fmt.Errorf("invalid traffic history time")
+		}
+		if int64(binary.BigEndian.Uint64(value)) < cutoff {
+			expired = append(expired, append([]byte(nil), key...))
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	history := tx.Bucket(historyBucket)
+	for _, key := range expired {
+		if err := history.Delete(key); err != nil {
+			return err
+		}
+		if err := times.Delete(key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+const compactSuffix = ".compact"
+
+// compact 把数据重写进新文件以归还空闲页占用的磁盘；失败时保留原文件，下次确认后再试。
+func (s *Store) compact() {
+	s.dbMu.Lock()
+	defer s.dbMu.Unlock()
+	path := s.db.Path()
+	stats := s.db.Stats()
+	free := int64(stats.FreePageN+stats.PendingPageN) * int64(s.db.Info().PageSize)
+	info, err := os.Stat(path)
+	if err != nil || free < compactMinFree || free*2 < info.Size() {
+		return
+	}
+	aliases, err := otherNames(path, info)
+	if err != nil {
+		return
+	}
+	temporary := path + compactSuffix
+	target, err := bolt.Open(temporary, 0600, dbOptions)
+	if err != nil {
+		return
+	}
+	if errors.Join(bolt.Compact(target, s.db, compactMinFree), target.Close()) != nil || s.db.Close() != nil {
+		_ = os.Remove(temporary)
+		return
+	}
+	// 改面板地址后另一个地址的文件名硬链接到同一文件。换文件前必须先删掉那些名字：
+	// 留着会指向旧数据，删掉后再切回该地址时 UpdateAPIHost 会从当前文件重新链接。
+	for _, alias := range aliases {
+		if err = os.Remove(alias); err != nil {
+			break
+		}
+	}
+	if err == nil {
+		err = os.Rename(temporary, path)
+	}
+	if err != nil {
+		_ = os.Remove(temporary)
+	}
+	if dir, err := os.Open(filepath.Dir(path)); err == nil {
+		// 目录不落盘时，断电后文件名可能仍指向旧文件，丢掉其后的全部提交。
+		_ = dir.Sync()
+		_ = dir.Close()
+	}
+	if db, err := bolt.Open(path, 0600, dbOptions); err == nil {
+		s.db = db
+	}
+}
+
+func otherNames(path string, info os.FileInfo) ([]string, error) {
+	dir := filepath.Dir(path)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, entry := range entries {
+		if entry.Name() == filepath.Base(path) {
+			continue
+		}
+		if other, err := entry.Info(); err == nil && os.SameFile(info, other) {
+			names = append(names, filepath.Join(dir, entry.Name()))
+		}
+	}
+	return names, nil
+}
+
+func encodeTime(t time.Time) []byte {
+	data := make([]byte, 8)
+	binary.BigEndian.PutUint64(data, uint64(t.Unix()))
+	return data
 }
 
 func validateReport(report *Report) error {

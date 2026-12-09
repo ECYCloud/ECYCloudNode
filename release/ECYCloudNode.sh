@@ -115,14 +115,6 @@ update() {
     else
         version=$2
     fi
-#    confirm "本功能会强制重装当前最新版，数据不会丢失，是否继续?" "n"
-#    if [[ $? != 0 ]]; then
-#        echo -e "${red}已取消${plain}"
-#        if [[ $1 != 0 ]]; then
-#            before_show_menu
-#        fi
-#        return 0
-#    fi
 		run_install_script $version
 		if [[ $? == 0 ]]; then
 			# 安装脚本执行成功后，根据实际重启结果只给出“成功/失败”两种提示，避免误导维护人员

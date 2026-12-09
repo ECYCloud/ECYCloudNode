@@ -81,8 +81,6 @@ jobs:
             goarch: mips
           # END MIPS
           # BEGIN PPC
-          # - goos: linux # Removed due to the unsupport of shirou/gopsutil
-          #   goarch: ppc64
           - goos: linux
             goarch: ppc64le
           # END PPC
@@ -185,7 +183,7 @@ jobs:
             cp ${GITHUB_WORKSPACE}/release/config/custom_inbound.json ./build_assets/custom_inbound.json
             cp ${GITHUB_WORKSPACE}/release/config/rulelist ./build_assets/rulelist
             cp ${GITHUB_WORKSPACE}/release/config/config.yml.example ./build_assets/config.yml
-            # install.sh 从校验过的发布包安装 service 与管理脚本，不再从 main 分支下载
+            # install.sh 从校验过的发布包安装 service 与管理脚本
             cp ${GITHUB_WORKSPACE}/release/ECYCloudNode.service ./build_assets/ECYCloudNode.service
             cp ${GITHUB_WORKSPACE}/release/ECYCloudNode.sh ./build_assets/ECYCloudNode.sh
             LIST=('geoip geoip geoip' 'domain-list-community dlc geosite')
