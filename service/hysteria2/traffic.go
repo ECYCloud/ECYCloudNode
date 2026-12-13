@@ -2,12 +2,14 @@ package hysteria2
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"reflect"
 	"strconv"
 	"time"
 
 	"github.com/apernet/hysteria/core/v2/server"
+	log "github.com/sirupsen/logrus"
 	"golang.org/x/time/rate"
 
 	"github.com/ECYCloud/ECYCloudNode/api"
@@ -62,11 +64,10 @@ func (t *hyTrafficLogger) LogTraffic(id string, tx, rx uint64) bool {
 	// 上行（客户端发来的数据）能证明客户端存活，续期并复查；下行只复查不续期。
 	// 返回 false 即通知内核断开这条连接。
 	if host != "" {
-		if tx > 0 {
-			if !t.svc.ensureOnline(cred, host, authKickVersion(id)) {
-				return false
-			}
-		} else if rx > 0 && !t.svc.verifyOnline(cred, host, authKickVersion(id)) {
+		if (tx > 0 && !t.svc.ensureOnline(cred, host, authKickVersion(id))) ||
+			(tx == 0 && rx > 0 && !t.svc.verifyOnline(cred, host, authKickVersion(id))) {
+			L.WarnLimited(t.svc.logger.WithFields(log.Fields{"uid": uid, "remote": host}),
+				fmt.Sprintf("%s|%d|%s", t.svc.tag, uid, host), "Hysteria2 user exceeded device limit, closing established connection")
 			return false
 		}
 	}

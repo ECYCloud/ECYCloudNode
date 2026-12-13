@@ -2,6 +2,7 @@ package anytls
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"strconv"
 	"time"
@@ -186,6 +187,13 @@ func (s *AnyTLSService) allowConnection(uuid, host string) bool {
 	}, s.tag)
 	if !allowed {
 		s.releaseOnline(uuid, host, user.KickVersion)
+		if _, authorized := s.currentDeviceLimit(uuid, host, user.KickVersion); authorized {
+			limiter.WarnLimited(s.logger.WithFields(log.Fields{
+				"uid":         user.UID,
+				"deviceLimit": user.DeviceLimit,
+				"remote":      host,
+			}), fmt.Sprintf("%s|%d|%s", s.tag, user.UID, host), "AnyTLS user exceeded device limit")
+		}
 		return false
 	}
 	s.mu.Lock()
@@ -216,11 +224,11 @@ func (s *AnyTLSService) allowConnection(uuid, host string) bool {
 	})
 	s.mu.Unlock()
 	if !allowed {
-		s.logger.WithFields(log.Fields{
+		limiter.WarnLimited(s.logger.WithFields(log.Fields{
 			"uid":         user.UID,
 			"deviceLimit": user.DeviceLimit,
 			"remote":      host,
-		}).Warn("AnyTLS user exceeded device limit")
+		}), fmt.Sprintf("%s|%d|%s", s.tag, user.UID, host), "AnyTLS user exceeded device limit")
 		return false
 	}
 	limiter.NoteClientIP(user.ClientID, host)
@@ -269,6 +277,28 @@ func (s *AnyTLSService) releaseOnline(uuid, host string, version uint64) {
 		delete(s.onlineSlots[uuid], slot)
 		delete(s.slotLastActive[uuid], slot)
 	}
+}
+
+// keepOnline 供已建立的连接复查名额：refresh 为 true 时按上行续期（ensureOnline），否则只核查（verifyOnline）。
+// 因在线数量超限复查不通过时记一条警告；授权失效另由同步与鉴权流程处理，不在此记录。调用方随即断开连接。
+func (s *AnyTLSService) keepOnline(refresh bool, uuid, host string, uid int, version uint64) bool {
+	var online bool
+	if refresh {
+		online = s.ensureOnline(uuid, host, version)
+	} else {
+		online = s.verifyOnline(uuid, host, version)
+	}
+	if online {
+		return true
+	}
+	s.mu.RLock()
+	_, _, authorized := s.slot(uuid, host, version)
+	s.mu.RUnlock()
+	if authorized {
+		limiter.WarnLimited(s.logger.WithFields(log.Fields{"uid": uid, "remote": host}),
+			fmt.Sprintf("%s|%d|%s", s.tag, uid, host), "AnyTLS user exceeded device limit, closing established connection")
+	}
+	return false
 }
 
 // verifyOnline 下行方向（远端→客户端）的周期性复查：只核查不续期。

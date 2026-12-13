@@ -1,6 +1,7 @@
 package hysteria2
 
 import (
+	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -143,6 +144,13 @@ func (a *hyAuthenticator) Authenticate(addr net.Addr, auth string, tx uint64) (b
 	}, a.svc.tag)
 	if !allowed {
 		a.svc.releaseOnline(accountAuthID(auth, host, user))
+		if _, authorized := a.svc.currentDeviceLimit(auth, host, user.KickVersion); authorized {
+			limiter.WarnLimited(logger.WithFields(log.Fields{
+				"uid":         user.UID,
+				"deviceLimit": user.DeviceLimit,
+				"remote":      host,
+			}), fmt.Sprintf("%s|%d|%s", a.svc.tag, user.UID, host), "Hysteria2 user exceeded device limit")
+		}
 		return false, ""
 	}
 	a.svc.mu.Lock()
@@ -173,11 +181,11 @@ func (a *hyAuthenticator) Authenticate(addr net.Addr, auth string, tx uint64) (b
 	})
 	a.svc.mu.Unlock()
 	if !allowed {
-		logger.WithFields(log.Fields{
+		limiter.WarnLimited(logger.WithFields(log.Fields{
 			"uid":         user.UID,
 			"deviceLimit": user.DeviceLimit,
 			"remote":      host,
-		}).Warn("Hysteria2 user exceeded device limit")
+		}), fmt.Sprintf("%s|%d|%s", a.svc.tag, user.UID, host), "Hysteria2 user exceeded device limit")
 		return false, ""
 	}
 	limiter.NoteClientIP(user.ClientID, host)

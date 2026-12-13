@@ -6,6 +6,7 @@ import (
 	"io"
 	"time"
 
+	log "github.com/sirupsen/logrus"
 	"github.com/xtls/xray-core/common"
 	"github.com/xtls/xray-core/common/buf"
 	"golang.org/x/time/rate"
@@ -131,6 +132,8 @@ func (g *guardState) check() error {
 			allowed = g.l.VerifyOnline(g.tag, g.userKey, g.ip)
 		}
 		if !allowed {
+			WarnLimited(log.WithFields(log.Fields{"tag": g.tag, "user": g.userKey, "srcIP": g.ip}),
+				g.tag+"|"+g.userKey+"|"+g.ip, "user exceeded device limit, closing established connection")
 			return errDeviceLimited
 		}
 	}

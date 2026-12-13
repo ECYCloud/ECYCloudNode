@@ -70,7 +70,7 @@ func (c *connCounter) Read(p []byte) (int, error) {
 		}
 		// 仅上行（客户端发来的数据）能证明客户端存活，据此续期在线时间；
 		// 下行不续期，避免客户端离线后残留连接被远端数据无限"续命"
-		if !c.svc.ensureOnline(c.user, c.host, c.kickVersion) {
+		if !c.svc.keepOnline(true, c.user, c.host, c.uid, c.kickVersion) {
 			_ = c.Conn.Close()
 			return 0, io.EOF
 		}
@@ -78,7 +78,7 @@ func (c *connCounter) Read(p []byte) (int, error) {
 			_ = c.Close()
 			return 0, waitErr
 		}
-		if !c.svc.ensureOnline(c.user, c.host, c.kickVersion) {
+		if !c.svc.keepOnline(true, c.user, c.host, c.uid, c.kickVersion) {
 			_ = c.Close()
 			return 0, io.EOF
 		}
@@ -87,7 +87,7 @@ func (c *connCounter) Read(p []byte) (int, error) {
 }
 
 func (c *connCounter) Write(p []byte) (int, error) {
-	if c.blocked || (c.svc != nil && !c.svc.verifyOnline(c.user, c.host, c.kickVersion)) {
+	if c.blocked || (c.svc != nil && !c.svc.keepOnline(false, c.user, c.host, c.uid, c.kickVersion)) {
 		return 0, io.EOF
 	}
 	if len(p) > 0 && c.svc != nil {
@@ -99,7 +99,7 @@ func (c *connCounter) Write(p []byte) (int, error) {
 			_ = c.Close()
 			return 0, waitErr
 		}
-		if !c.svc.verifyOnline(c.user, c.host, c.kickVersion) {
+		if !c.svc.keepOnline(false, c.user, c.host, c.uid, c.kickVersion) {
 			_ = c.Close()
 			return 0, io.EOF
 		}
@@ -117,6 +117,15 @@ type packetConnCounter struct {
 	blocked     bool
 	kickVersion uint64
 	verdicts    map[string]bool
+}
+
+// 内核按写入链上声明的前后预留空间分配缓冲区，UoT 等下层会直接在缓冲区前部写入包头，本层须转告下层的声明。
+func (c *packetConnCounter) FrontHeadroom() int {
+	return N.CalculateFrontHeadroom(c.PacketConn)
+}
+
+func (c *packetConnCounter) RearHeadroom() int {
+	return N.CalculateRearHeadroom(c.PacketConn)
 }
 
 // ReadPacket implements N.PacketReader to count upload traffic (user -> proxy).
@@ -140,7 +149,7 @@ func (c *packetConnCounter) ReadPacket(buffer *buf.Buffer) (destination M.Socksa
 			_ = c.Close()
 			return M.Socksaddr{}, recordErr
 		}
-		if !c.svc.ensureOnline(c.user, c.host, c.kickVersion) {
+		if !c.svc.keepOnline(true, c.user, c.host, c.uid, c.kickVersion) {
 			_ = c.PacketConn.Close()
 			return M.Socksaddr{}, io.EOF
 		}
@@ -148,7 +157,7 @@ func (c *packetConnCounter) ReadPacket(buffer *buf.Buffer) (destination M.Socksa
 			_ = c.Close()
 			return M.Socksaddr{}, waitErr
 		}
-		if !c.svc.ensureOnline(c.user, c.host, c.kickVersion) {
+		if !c.svc.keepOnline(true, c.user, c.host, c.uid, c.kickVersion) {
 			_ = c.Close()
 			return M.Socksaddr{}, io.EOF
 		}
@@ -178,7 +187,7 @@ func (c *packetConnCounter) audited(destination M.Socksaddr) bool {
 
 // WritePacket implements N.PacketWriter to count download traffic (proxy -> user).
 func (c *packetConnCounter) WritePacket(buffer *buf.Buffer, destination M.Socksaddr) error {
-	if c.blocked || (c.svc != nil && !c.svc.verifyOnline(c.user, c.host, c.kickVersion)) {
+	if c.blocked || (c.svc != nil && !c.svc.keepOnline(false, c.user, c.host, c.uid, c.kickVersion)) {
 		buffer.Release()
 		return io.EOF
 	}
@@ -194,7 +203,7 @@ func (c *packetConnCounter) WritePacket(buffer *buf.Buffer, destination M.Socksa
 			_ = c.Close()
 			return waitErr
 		}
-		if !c.svc.verifyOnline(c.user, c.host, c.kickVersion) {
+		if !c.svc.keepOnline(false, c.user, c.host, c.uid, c.kickVersion) {
 			buffer.Release()
 			_ = c.Close()
 			return io.EOF

@@ -192,6 +192,15 @@ func guardDataPath(ctx context.Context, link *transport.Link, nodeTag string, li
 	// Device limit and rate limit
 	if lim != nil && email != "" {
 		if _, _, reject := lim.GetUserBucket(nodeTag, email, srcIP); reject {
+			reason := "user exceeded device limit, closing connection"
+			if !lim.AuthorizationAllowed(nodeTag, email) {
+				reason = "user authorization expired or revoked, closing connection"
+			}
+			limiter.WarnLimited(log.WithFields(log.Fields{
+				"tag":   nodeTag,
+				"user":  email,
+				"srcIP": srcIP,
+			}), nodeTag+"|"+email+"|"+srcIP, reason)
 			common.Close(link.Writer)
 			common.Interrupt(link.Reader)
 			return false
