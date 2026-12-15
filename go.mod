@@ -11,7 +11,7 @@ require (
 	github.com/apernet/hysteria/extras/v2 v2.13.0
 	github.com/deckarep/golang-set/v3 v3.0.0
 	github.com/fsnotify/fsnotify v1.10.1
-	github.com/go-acme/lego/v5 v5.10.0
+	github.com/go-acme/lego/v5 v5.10.2
 	github.com/go-resty/resty/v2 v2.17.2
 	github.com/gofrs/uuid/v5 v5.5.1
 	github.com/pires/go-proxyproto v0.16.0
@@ -227,7 +227,7 @@ require (
 	github.com/molecule-man/go-brrr v1.3.1 // indirect
 	github.com/namedotcom/go/v4 v4.0.2 // indirect
 	github.com/nrdcg/auroradns v1.2.0 // indirect
-	github.com/nrdcg/bunny-go v0.1.0 // indirect
+	github.com/nrdcg/bunny-go v0.2.0 // indirect
 	github.com/nrdcg/desec v0.11.3 // indirect
 	github.com/nrdcg/freemyip v0.3.0 // indirect
 	github.com/nrdcg/goacmedns v0.2.0 // indirect
