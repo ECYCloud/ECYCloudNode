@@ -19,7 +19,7 @@ require (
 	github.com/r3labs/diff/v3 v3.0.2
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/sagernet/bbolt v0.0.0-20261124060517-2ab7bd6d2bff
-	github.com/sagernet/quic-go v0.61.0-sing-box-mod.16
+	github.com/sagernet/quic-go v0.66.0-sing-box-mod.1
 	github.com/sagernet/sing v0.9.7-0.20261215065025-7151e5119da6
 	github.com/sagernet/sing-box v1.14.11
 	github.com/sagernet/sing-quic v0.7.2-0.20261222105445-4e091c605615
