@@ -178,36 +178,6 @@ func (r *Manager) Detect(tag string, destination string, userKey string, srcIP s
 	return reject
 }
 
-// DetectUnexempted 供拿不到用户身份的逐包检查使用：只按本节点没有任何豁免的规则拦截，
-// 有豁免的规则仍由带身份的审计判定，不能误伤豁免用户。
-func (r *Manager) DetectUnexempted(tag string, destination string) bool {
-	value, ok := r.InboundRule.Load(tag)
-	if !ok {
-		return false
-	}
-	destination = normalizeDestination(destination)
-	nodeID := nodeIDFromTag(tag)
-	for _, rule := range value.([]api.DetectRule) {
-		if rule.Pattern.Match([]byte(destination)) && !r.ruleExempted(tag, rule.ID, nodeID) {
-			return true
-		}
-	}
-	return false
-}
-
-func (r *Manager) ruleExempted(tag string, ruleID int, nodeID int) bool {
-	table, ok := r.exemptUsers.Load(tag)
-	if !ok {
-		return false
-	}
-	exempted := false
-	table.(*sync.Map).Range(func(uid, _ any) bool {
-		exempted = r.isExempt(tag, uid.(int), ruleID, nodeID)
-		return !exempted
-	})
-	return exempted
-}
-
 // SingBoxSniffRule 让按 IP 直连的 TLS / HTTP / QUIC 连接也能按其中的域名审计。
 // 不改写目标地址：连接仍发往客户端请求的地址，私网拦截照旧按该地址判定。
 func SingBoxSniffRule() option.Rule {

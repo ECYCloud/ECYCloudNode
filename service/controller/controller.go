@@ -8,24 +8,22 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
+	"github.com/xtls/xray-core/app/outbound"
+	"github.com/xtls/xray-core/app/policy"
+	"github.com/xtls/xray-core/app/proxyman/inbound"
 	"github.com/xtls/xray-core/app/router"
+	"github.com/xtls/xray-core/app/stats"
 	"github.com/xtls/xray-core/common"
 	"github.com/xtls/xray-core/common/protocol"
 	"github.com/xtls/xray-core/common/serial"
-	"github.com/xtls/xray-core/common/task"
 	"github.com/xtls/xray-core/core"
-	"github.com/xtls/xray-core/features/inbound"
-	"github.com/xtls/xray-core/features/outbound"
-	"github.com/xtls/xray-core/features/policy"
-	"github.com/xtls/xray-core/features/routing"
-	"github.com/xtls/xray-core/features/stats"
 
 	"github.com/ECYCloud/ECYCloudNode/api"
 	"github.com/ECYCloud/ECYCloudNode/app/mydispatcher"
 	"github.com/ECYCloud/ECYCloudNode/common/limiter"
 	"github.com/ECYCloud/ECYCloudNode/common/mylego"
-	"github.com/ECYCloud/ECYCloudNode/common/rule"
 	"github.com/ECYCloud/ECYCloudNode/common/serverstatus"
+	"github.com/ECYCloud/ECYCloudNode/common/task"
 	"github.com/ECYCloud/ECYCloudNode/common/unlockcheck"
 )
 
@@ -49,11 +47,11 @@ type Controller struct {
 	tasks        []periodicTask
 	limitedUsers map[api.UserInfo]LimitInfo
 	warnedUsers  map[api.UserInfo]int
-	ibm          inbound.Manager
+	ibm          *inbound.Manager
 	obm          outbound.Manager
-	stm          stats.Manager
-	pm           policy.Manager
-	router       routing.Router
+	stm          *stats.Instance
+	pm           *policy.Instance
+	router       *router.Router
 	dispatcher   *mydispatcher.DefaultDispatcher
 	startAt      time.Time
 	logger       *log.Entry
@@ -83,43 +81,21 @@ type periodicTask struct {
 }
 
 // New return a Controller service with default parameters.
-func New(server *core.Instance, api api.API, config *Config) *Controller {
+func New(server *core.Instance, md *mydispatcher.DefaultDispatcher, api api.API, config *Config) *Controller {
 	clientInfo := api.Describe()
 	logger := log.NewEntry(log.StandardLogger()).WithFields(log.Fields{
 		"Host": clientInfo.APIHost,
 		"ID":   clientInfo.NodeID,
 	})
-	// Try to get custom dispatcher; tests may not register it, so provide a safe fallback.
-	var md *mydispatcher.DefaultDispatcher
-	if f := server.GetFeature(mydispatcher.Type()); f != nil {
-		if d, ok := f.(*mydispatcher.DefaultDispatcher); ok {
-			md = d
-		}
-	}
-	if md == nil {
-		md = &mydispatcher.DefaultDispatcher{
-			Limiter:     limiter.New(),
-			RuleManager: rule.New(),
-		}
-	}
-
-	// Get the router for adding dynamic routing rules
-	var rt routing.Router
-	if f := server.GetFeature(routing.RouterType()); f != nil {
-		if r, ok := f.(routing.Router); ok {
-			rt = r
-		}
-	}
-
 	controller := &Controller{
 		server:     server,
 		config:     config,
 		apiClient:  api,
-		ibm:        server.GetFeature(inbound.ManagerType()).(inbound.Manager),
-		obm:        server.GetFeature(outbound.ManagerType()).(outbound.Manager),
-		stm:        server.GetFeature(stats.ManagerType()).(stats.Manager),
-		pm:         server.GetFeature(policy.ManagerType()).(policy.Manager),
-		router:     rt,
+		ibm:        server.Inbound,
+		obm:        server.Outbound,
+		stm:        server.Stats,
+		pm:         server.Policy,
+		router:     server.Router,
 		dispatcher: md,
 		startAt:    time.Now(),
 		logger:     logger,
@@ -403,6 +379,10 @@ func (c *Controller) nodeInfoMonitor() (err error) {
 		}
 		// Add new tag
 		c.nodeInfo = newNodeInfo
+		// 证书按面板当前下发的域名取用与签发
+		if cert := c.config.CertConfig; cert != nil && newNodeInfo.EnableTLS && !newNodeInfo.EnableREALITY && newNodeInfo.SNI != "" {
+			cert.CertDomain = newNodeInfo.SNI
+		}
 		c.Tag = c.buildNodeTag()
 		if c.Tag != oldTag {
 			for _, u := range *c.userList {
@@ -661,10 +641,10 @@ func compareUserList(old, next *[]api.UserInfo) (deleted, added []api.UserInfo) 
 	previous := make(map[api.UserInfo]api.UserInfo)
 	current := make(map[api.UserInfo]api.UserInfo)
 	for _, u := range *old {
-		previous[userIdentity(u)] = u
+		previous[inboundIdentity(u)] = u
 	}
 	for _, u := range *next {
-		current[userIdentity(u)] = u
+		current[inboundIdentity(u)] = u
 	}
 	for key, u := range previous {
 		if _, ok := current[key]; !ok {
@@ -686,6 +666,15 @@ func userIdentity(user api.UserInfo) api.UserInfo {
 	user.ValidUntil = 0
 	user.KickVersion = 0
 	user.OverLimitGrace = 0
+	return user
+}
+
+// inboundIdentity 再去掉限速与设备数：这两项只由限速器执行，而内核删除用户会断开其全部连接，
+// 只改限额时不能删除重加。
+func inboundIdentity(user api.UserInfo) api.UserInfo {
+	user = userIdentity(user)
+	user.SpeedLimit = 0
+	user.DeviceLimit = 0
 	return user
 }
 

@@ -200,6 +200,9 @@ type OnlineUser struct {
 type ClientInfo struct {
 	APIHost string
 	NodeID  int
+	// QUICResetKey 是 QUIC 无状态重置密钥，由节点凭据派生，重建监听或重启进程后保持不变，
+	// 旧连接的客户端才能立刻得知连接已失效，否则要等空闲超时。
+	QUICResetKey [32]byte
 }
 
 type DetectRule struct {

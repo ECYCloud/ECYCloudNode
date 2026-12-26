@@ -22,7 +22,6 @@ import (
 	"github.com/ECYCloud/ECYCloudNode/api"
 	"github.com/ECYCloud/ECYCloudNode/api/sspanel"
 	"github.com/ECYCloud/ECYCloudNode/app/mydispatcher"
-	_ "github.com/ECYCloud/ECYCloudNode/cmd/distro/all"
 	"github.com/ECYCloud/ECYCloudNode/common/limiter"
 	"github.com/ECYCloud/ECYCloudNode/common/mylego"
 	"github.com/ECYCloud/ECYCloudNode/common/unlockcheck"
@@ -38,6 +37,7 @@ type Panel struct {
 	access      sync.Mutex
 	panelConfig *Config
 	Server      *core.Instance
+	Dispatcher  *mydispatcher.DefaultDispatcher
 	Service     []service.Service
 	Running     bool
 	retryStop   chan struct{}
@@ -148,7 +148,8 @@ func parseNodeIDExpr(expr string) []int {
 	return ids
 }
 
-func (p *Panel) loadCore(panelConfig *Config) (*core.Instance, error) {
+// loadCore 创建内核实例，以及该实例上各节点共用的限速器与审计规则。
+func (p *Panel) loadCore(panelConfig *Config) (*core.Instance, *mydispatcher.DefaultDispatcher, error) {
 	// Log Config
 	coreLogConfig := &conf.LogConfig{}
 	logConfig := getDefaultLogConfig()
@@ -194,25 +195,25 @@ func (p *Panel) loadCore(panelConfig *Config) (*core.Instance, error) {
 	coreRouterConfig := &conf.RouterConfig{}
 	if panelConfig.RouteConfigPath != "" {
 		if data, err := os.ReadFile(panelConfig.RouteConfigPath); err != nil {
-			return nil, fmt.Errorf("failed to read Routing config file at: %s", panelConfig.RouteConfigPath)
+			return nil, nil, fmt.Errorf("failed to read Routing config file at: %s", panelConfig.RouteConfigPath)
 		} else {
 			if err = json.Unmarshal(data, coreRouterConfig); err != nil {
-				return nil, fmt.Errorf("failed to unmarshal Routing config: %s", panelConfig.RouteConfigPath)
+				return nil, nil, fmt.Errorf("failed to unmarshal Routing config: %s", panelConfig.RouteConfigPath)
 			}
 		}
 	}
 	routeConfig, err := coreRouterConfig.Build()
 	if err != nil {
-		return nil, fmt.Errorf("failed to understand Routing config  Please check: https://xtls.github.io/config/routing.html for help: %s", err)
+		return nil, nil, fmt.Errorf("failed to understand Routing config  Please check: https://xtls.github.io/config/routing.html for help: %s", err)
 	}
 	// Custom Inbound config
 	var coreCustomInboundConfig []conf.InboundDetourConfig
 	if panelConfig.InboundConfigPath != "" {
 		if data, err := os.ReadFile(panelConfig.InboundConfigPath); err != nil {
-			return nil, fmt.Errorf("failed to read Custom Inbound config file at: %s", panelConfig.InboundConfigPath)
+			return nil, nil, fmt.Errorf("failed to read Custom Inbound config file at: %s", panelConfig.InboundConfigPath)
 		} else {
 			if err = json.Unmarshal(data, &coreCustomInboundConfig); err != nil {
-				return nil, fmt.Errorf("failed to unmarshal Custom Inbound config: %s", panelConfig.InboundConfigPath)
+				return nil, nil, fmt.Errorf("failed to unmarshal Custom Inbound config: %s", panelConfig.InboundConfigPath)
 			}
 		}
 	}
@@ -220,7 +221,7 @@ func (p *Panel) loadCore(panelConfig *Config) (*core.Instance, error) {
 	for _, config := range coreCustomInboundConfig {
 		oc, err := config.Build()
 		if err != nil {
-			return nil, fmt.Errorf("failed to understand Inbound config, Please check: https://xtls.github.io/config/inbound.html for help: %s", err)
+			return nil, nil, fmt.Errorf("failed to understand Inbound config, Please check: https://xtls.github.io/config/inbound.html for help: %s", err)
 		}
 		inBoundConfig = append(inBoundConfig, oc)
 	}
@@ -228,18 +229,21 @@ func (p *Panel) loadCore(panelConfig *Config) (*core.Instance, error) {
 	var coreCustomOutboundConfig []conf.OutboundDetourConfig
 	if panelConfig.OutboundConfigPath != "" {
 		if data, err := os.ReadFile(panelConfig.OutboundConfigPath); err != nil {
-			return nil, fmt.Errorf("failed to read Custom Outbound config file at: %s", panelConfig.OutboundConfigPath)
+			return nil, nil, fmt.Errorf("failed to read Custom Outbound config file at: %s", panelConfig.OutboundConfigPath)
 		} else {
 			if err = json.Unmarshal(data, &coreCustomOutboundConfig); err != nil {
-				return nil, fmt.Errorf("failed to unmarshal Custom Outbound config: %s", panelConfig.OutboundConfigPath)
+				return nil, nil, fmt.Errorf("failed to unmarshal Custom Outbound config: %s", panelConfig.OutboundConfigPath)
 			}
 		}
 	}
 	var outBoundConfig []*core.OutboundHandlerConfig
 	for _, config := range coreCustomOutboundConfig {
+		if err := flattenOutboundSettings(&config); err != nil {
+			return nil, nil, fmt.Errorf("invalid settings of outbound %q in %s: %s", config.Tag, panelConfig.OutboundConfigPath, err)
+		}
 		oc, err := config.Build()
 		if err != nil {
-			return nil, fmt.Errorf("failed to understand Outbound config, Please check: https://xtls.github.io/config/outbound.html for help: %s", err)
+			return nil, nil, fmt.Errorf("failed to understand Outbound config, Please check: https://xtls.github.io/config/outbound.html for help: %s", err)
 		}
 		outBoundConfig = append(outBoundConfig, oc)
 	}
@@ -252,13 +256,7 @@ func (p *Panel) loadCore(panelConfig *Config) (*core.Instance, error) {
 	config := &core.Config{
 		App: []*serial.TypedMessage{
 			serial.ToTypedMessage(coreLogConfig.Build()),
-			// IMPORTANT: Register the official dispatcher FIRST so that upstream
-			// code (e.g., mux.Server, vless inbound) that expects *dispatcher.DefaultDispatcher
-			// receives the correct type. Our custom mydispatcher is registered
-			// separately and accessed via mydispatcher.Type() in controller.go.
-			// The dataPathWrapper.Dispatch method handles VLESS same-node routing.
 			serial.ToTypedMessage(&dispatcher.Config{}),
-			serial.ToTypedMessage(&mydispatcher.Config{}),
 			serial.ToTypedMessage(&stats.Config{}),
 			serial.ToTypedMessage(&proxyman.InboundConfig{}),
 			serial.ToTypedMessage(&proxyman.OutboundConfig{}),
@@ -270,19 +268,20 @@ func (p *Panel) loadCore(panelConfig *Config) (*core.Instance, error) {
 	}
 	server, err := core.New(config)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create instance: %s", err)
+		return nil, nil, fmt.Errorf("failed to create instance: %s", err)
 	}
-	if err := controller.AddCustomOutbounds(server, outBoundConfig); err != nil {
+	md := mydispatcher.New()
+	if err := controller.AddCustomOutbounds(server, md, outBoundConfig); err != nil {
 		server.Close()
-		return nil, fmt.Errorf("failed to add custom outbound: %s", err)
+		return nil, nil, fmt.Errorf("failed to add custom outbound: %s", err)
 	}
 
-	return server, nil
+	return server, md, nil
 }
 
 // CheckConfig 用新配置试建一次内核（不启动、不监听），热重载据此决定是否替换正在运行的实例。
 func CheckConfig(panelConfig *Config) error {
-	server, err := (&Panel{}).loadCore(panelConfig)
+	server, _, err := (&Panel{}).loadCore(panelConfig)
 	if err != nil {
 		return err
 	}
@@ -331,7 +330,7 @@ func (p *Panel) Start() {
 	log.Printf("[UnlockCheck] Pre-registered all %d node IDs for shared detection", registered)
 
 	// Load Core
-	server, err := p.loadCore(p.panelConfig)
+	server, md, err := p.loadCore(p.panelConfig)
 	if err != nil {
 		log.Panic(err)
 	}
@@ -339,11 +338,12 @@ func (p *Panel) Start() {
 		log.Panicf("Failed to start instance: %s", err)
 	}
 	p.Server = server
+	p.Dispatcher = md
 
 	// Load Nodes config
 	var failed []*NodesConfig
 	for _, nodeConfig := range nodes {
-		if svc := p.newNodeService(server, nodeConfig); svc != nil && startService(svc) {
+		if svc := p.newNodeService(server, md, nodeConfig); svc != nil && startService(svc) {
 			p.Service = append(p.Service, svc)
 		} else {
 			failed = append(failed, nodeConfig)
@@ -356,7 +356,7 @@ func (p *Panel) Start() {
 	if len(failed) > 0 {
 		p.retryStop = make(chan struct{})
 		p.retryDone = make(chan struct{})
-		go p.retryNodes(failed, func(nodeConfig *NodesConfig) service.Service { return p.newNodeService(server, nodeConfig) }, p.retryStop, p.retryDone)
+		go p.retryNodes(failed, func(nodeConfig *NodesConfig) service.Service { return p.newNodeService(server, md, nodeConfig) }, p.retryStop, p.retryDone)
 	}
 	p.Running = true
 	return
@@ -410,7 +410,7 @@ func (p *Panel) retryNodes(nodes []*NodesConfig, build func(*NodesConfig) servic
 }
 
 // newNodeService 拉取节点信息并按节点类型创建服务；节点信息拉取失败时返回 nil。
-func (p *Panel) newNodeService(server *core.Instance, nodeConfig *NodesConfig) service.Service {
+func (p *Panel) newNodeService(server *core.Instance, md *mydispatcher.DefaultDispatcher, nodeConfig *NodesConfig) service.Service {
 	apiClient := sspanel.New(nodeConfig.ApiConfig)
 	if webAPI, err := apiClient.GetWebAPIConfig(); err != nil {
 		log.Warnf("Failed to get webapi config from panel: %v", err)
@@ -593,7 +593,7 @@ func (p *Panel) newNodeService(server *core.Instance, nodeConfig *NodesConfig) s
 
 	if svc == nil {
 		// Default behaviour: use the original controller service.
-		svc = controller.New(server, apiClient, controllerConfig)
+		svc = controller.New(server, md, apiClient, controllerConfig)
 	}
 
 	return svc

@@ -74,14 +74,14 @@ func prepare() error {
 		}
 	}
 	patchPath := filepath.Join(workingDir, "patches", "xray-tls-config.patch")
-	if module.Version != "v1.260327.1-0.20261109052709-676eaf66f8f0" {
+	if module.Version != "v1.260327.1-0.20261222153708-cb0b20ee851d" {
 		patch, err := os.ReadFile(patchPath)
 		if err != nil && !os.IsNotExist(err) {
 			return fmt.Errorf("读取旧 TLS 补丁：%w", err)
 		}
 		if err == nil {
 			patch = bytes.ReplaceAll(patch, []byte("\r\n"), []byte("\n"))
-			if fmt.Sprintf("%x", sha256.Sum256(patch)) != "f6e979d7f1c52b3b564e9ca00ba58bc815fc7893f33171fffe10b9c8f1089da5" {
+			if fmt.Sprintf("%x", sha256.Sum256(patch)) != "0f1030cd32778d6aa06e55706bbabda0f7a00d65bb1be894185f1d335f9b416d" {
 				return fmt.Errorf("旧 TLS 补丁内容已改动，拒绝自动删除：%s", patchPath)
 			}
 			if err := os.Remove(patchPath); err != nil {
@@ -97,7 +97,7 @@ func prepare() error {
 	}
 	patch = bytes.ReplaceAll(patch, []byte("\r\n"), []byte("\n"))
 	sourceHashes := map[string]string{
-		"transport/internet/tls/config.go": "159270ac6ce0bc87f48b29acdddf3676349d3b8c0ec5f183be4397ed8e69d8e8",
+		"transport/internet/tls/config.go": "1c077540c797d5408b081193799805b97467ecae83607b0a4b466091a1311683",
 	}
 	sections := bytes.Split(patch, []byte("--- a/"))
 	if len(sections) != len(sourceHashes)+1 {

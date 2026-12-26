@@ -38,7 +38,7 @@ func (s *TuicService) buildSingBox() (*box.Box, string, error) {
 
 	ctx := context.Background()
 	registry := include.InboundRegistry()
-	inbound.Register[option.TUICInboundOptions](registry, "tuic", newDeviceInbound)
+	inbound.Register[option.TUICInboundOptions](registry, "tuic", s.newDeviceInbound)
 	ctx = box.Context(ctx, registry, include.OutboundRegistry(), include.EndpointRegistry(), include.DNSTransportRegistry(), include.ServiceRegistry(), include.CertificateProviderRegistry())
 
 	opts := option.Options{

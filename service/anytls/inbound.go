@@ -29,12 +29,13 @@ type deviceInbound struct {
 	router   adapter.ConnectionRouterEx
 	logger   log.ContextLogger
 	padding  []byte
+	sessions *sync.Map
 	mu       sync.RWMutex
 	protocol *protocol.Service
 }
 
-func newDeviceInbound(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options option.AnyTLSInboundOptions) (adapter.Inbound, error) {
-	h := &deviceInbound{Adapter: inbound.NewAdapter("anytls", tag), router: uot.NewRouter(router, logger), logger: logger, padding: padding.DefaultPaddingScheme}
+func (s *AnyTLSService) newDeviceInbound(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options option.AnyTLSInboundOptions) (adapter.Inbound, error) {
+	h := &deviceInbound{Adapter: inbound.NewAdapter("anytls", tag), router: uot.NewRouter(router, logger), logger: logger, padding: padding.DefaultPaddingScheme, sessions: &s.sessions}
 	if len(options.PaddingScheme) > 0 {
 		h.padding = []byte(strings.Join(options.PaddingScheme, "\n"))
 	}
@@ -85,6 +86,8 @@ func (h *deviceInbound) Start(stage adapter.StartStage, scope *adapter.Scope) er
 }
 
 func (h *deviceInbound) NewConnection(ctx context.Context, conn net.Conn, metadata adapter.InboundContext, onClose N.CloseHandlerFunc) {
+	h.sessions.Store(conn, nil)
+	defer h.sessions.Delete(conn)
 	if h.tls != nil {
 		next, err := tls.ServerHandshake(ctx, conn, h.tls)
 		if err != nil {

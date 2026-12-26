@@ -18,16 +18,19 @@
     "tag": "socks5-warp",
     "protocol": "socks",
     "settings": {
-      "servers": [
-        {
-          "address": "127.0.0.1",
-          "port": 1080
-        }
-      ]
+      "address": "127.0.0.1",
+      "port": 1080
     }
   },
   {
-    "protocol": "blackhole",
-    "tag": "block"
+    "tag": "block",
+    "protocol": "freedom",
+    "settings": {
+      "firewall": [
+        {
+          "action": "block"
+        }
+      ]
+    }
   }
 ]

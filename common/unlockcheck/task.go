@@ -5,9 +5,9 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
-	"github.com/xtls/xray-core/common/task"
 
 	"github.com/ECYCloud/ECYCloudNode/api"
+	"github.com/ECYCloud/ECYCloudNode/common/task"
 )
 
 // NewTask 为各协议复用同一套检测调度和共享上报流程。

@@ -149,7 +149,7 @@ func InboundBuilder(config *Config, nodeInfo *api.NodeInfo, tag string) (*core.I
 	}
 
 	switch networkType {
-	case "tcp":
+	case "raw":
 		tcpSetting := &conf.TCPConfig{
 			AcceptProxyProtocol: nodeInfo.AcceptProxyProtocol,
 			HeaderConfig:        nodeInfo.Header,
@@ -181,7 +181,7 @@ func InboundBuilder(config *Config, nodeInfo *api.NodeInfo, tag string) (*core.I
 			AcceptProxyProtocol: nodeInfo.AcceptProxyProtocol,
 		}
 		streamSetting.HTTPUPGRADESettings = httpupgradeSettings
-	case "splithttp", "xhttp":
+	case "xhttp":
 		splithttpSetting := &conf.SplitHTTPConfig{
 			Path: nodeInfo.Path,
 			Host: nodeInfo.Host,
@@ -233,7 +233,7 @@ func InboundBuilder(config *Config, nodeInfo *api.NodeInfo, tag string) (*core.I
 	}
 
 	// Support ProxyProtocol for any transport protocol (per-node)
-	if networkType != "tcp" && networkType != "ws" && nodeInfo.AcceptProxyProtocol {
+	if networkType != "raw" && networkType != "ws" && nodeInfo.AcceptProxyProtocol {
 		sockoptConfig := &conf.SocketConfig{
 			AcceptProxyProtocol: nodeInfo.AcceptProxyProtocol,
 		}

@@ -9,12 +9,12 @@ import (
 	box "github.com/sagernet/sing-box"
 	"github.com/sagernet/sing-box/option"
 	log "github.com/sirupsen/logrus"
-	"github.com/xtls/xray-core/common/task"
 	"golang.org/x/time/rate"
 
 	"github.com/ECYCloud/ECYCloudNode/api"
 	"github.com/ECYCloud/ECYCloudNode/common/limiter"
 	"github.com/ECYCloud/ECYCloudNode/common/rule"
+	"github.com/ECYCloud/ECYCloudNode/common/task"
 	"github.com/ECYCloud/ECYCloudNode/service/controller"
 )
 
@@ -61,6 +61,10 @@ type AnyTLSService struct {
 	lifecycleMu sync.RWMutex
 	closed      bool
 	generation  uint64
+
+	// sessions 是客户端连上来的底层连接。客户端会一直复用它们，服务停止时要一并关闭，
+	// 否则后续请求都落在停用的实例上。
+	sessions sync.Map
 
 	// Recovery tracking for IP whitelist / connectivity issues
 	// consecutiveFailures 由用户与节点两个周期任务各自的 goroutine 同时累加、清零

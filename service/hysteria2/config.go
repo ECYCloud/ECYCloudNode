@@ -9,6 +9,7 @@ import (
 	"github.com/apernet/hysteria/extras/v2/correctnet"
 	"github.com/apernet/hysteria/extras/v2/obfs"
 	"github.com/apernet/hysteria/extras/v2/sniff"
+	"github.com/apernet/quic-go"
 
 	"github.com/ECYCloud/ECYCloudNode/common/mylego"
 )
@@ -89,9 +90,11 @@ func (h *Hysteria2Service) buildServerConfig() (*server.Config, error) {
 		QUICConfig: server.QUICConfig{},
 		Conn:       packetConn,
 
+		StatelessResetKey: (*quic.StatelessResetKey)(&h.clientInfo.QUICResetKey),
+
 		BandwidthConfig:       bandwidth,
 		IgnoreClientBandwidth: hy.IgnoreClientBandwidth,
-		Outbound:              publicOutbound{rules: h.rules, tag: h.tag},
+		Outbound:              publicOutbound{svc: h},
 		Authenticator:         &hyAuthenticator{svc: h},
 		EventLogger:           &hyEventLogger{svc: h},
 		TrafficLogger:         &hyTrafficLogger{svc: h},

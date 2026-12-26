@@ -8,11 +8,11 @@ import (
 
 	box "github.com/sagernet/sing-box"
 	log "github.com/sirupsen/logrus"
-	"github.com/xtls/xray-core/common/task"
 
 	"github.com/ECYCloud/ECYCloudNode/api"
 	"github.com/ECYCloud/ECYCloudNode/common/limiter"
 	"github.com/ECYCloud/ECYCloudNode/common/rule"
+	"github.com/ECYCloud/ECYCloudNode/common/task"
 	"github.com/ECYCloud/ECYCloudNode/common/unlockcheck"
 	"github.com/ECYCloud/ECYCloudNode/service"
 	"github.com/ECYCloud/ECYCloudNode/service/controller"

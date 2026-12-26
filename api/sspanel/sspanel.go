@@ -3,6 +3,8 @@ package sspanel
 import (
 	"bufio"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,6 +38,7 @@ type APIClient struct {
 	trafficClient   *resty.Client
 	APIHost         string
 	NodeID          int
+	quicResetKey    [32]byte
 	SpeedLimit      float64
 	DeviceLimit     int
 	LocalRuleList   []api.DetectRule
@@ -174,7 +177,11 @@ func New(apiConfig *api.Config) *APIClient {
 		}
 	}
 
+	mac := hmac.New(sha256.New, []byte(apiConfig.Key))
+	fmt.Fprintf(mac, "quic-stateless-reset|%d", nodeID)
+
 	return &APIClient{
+		quicResetKey:  [32]byte(mac.Sum(nil)),
 		trafficDir:    trafficDirectory(apiConfig.TrafficDir),
 		client:        client,
 		trafficClient: trafficClient,
@@ -235,7 +242,7 @@ func readLocalRuleList(path string) (LocalRuleList []api.DetectRule) {
 
 // Describe return a description of the client
 func (c *APIClient) Describe() api.ClientInfo {
-	return api.ClientInfo{APIHost: c.APIHost, NodeID: c.NodeID}
+	return api.ClientInfo{APIHost: c.APIHost, NodeID: c.NodeID, QUICResetKey: c.quicResetKey}
 }
 
 // Debug set the client debug for client

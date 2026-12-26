@@ -201,13 +201,6 @@ func (l *hyEventLogger) UDPRequest(addr net.Addr, id string, sessionID uint32, r
 			remote, reqAddr, nodeTag)
 	}
 
-	// 无豁免的规则由出站拒绝这个会话；有豁免的规则出站拿不到身份无法区分，只能断开整条连接
-	if l.auditRequest(id, reqAddr) && !l.svc.rules.DetectUnexempted(l.svc.tag, reqAddr) {
-		l.svc.mu.Lock()
-		l.svc.blockedIDs[id] = true
-		l.svc.mu.Unlock()
-	}
-
 	if l != nil && l.svc != nil && l.svc.trackUDPSession(id, sessionID) {
 		udpSessionLimitLog.Do(func() {
 			l.logger().WithFields(log.Fields{

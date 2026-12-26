@@ -7,6 +7,10 @@ import (
 	"strings"
 
 	log "github.com/sirupsen/logrus"
+	"github.com/xtls/xray-core/app/outbound"
+	"github.com/xtls/xray-core/app/policy"
+	proxymanoutbound "github.com/xtls/xray-core/app/proxyman/outbound"
+	"github.com/xtls/xray-core/app/stats"
 	"github.com/xtls/xray-core/common"
 	"github.com/xtls/xray-core/common/buf"
 	xlog "github.com/xtls/xray-core/common/log"
@@ -14,12 +18,7 @@ import (
 	"github.com/xtls/xray-core/common/protocol"
 	"github.com/xtls/xray-core/common/session"
 	"github.com/xtls/xray-core/core"
-	"github.com/xtls/xray-core/features/inbound"
-	"github.com/xtls/xray-core/features/outbound"
-	"github.com/xtls/xray-core/features/policy"
-	"github.com/xtls/xray-core/features/stats"
 	"github.com/xtls/xray-core/proxy"
-	"github.com/xtls/xray-core/transport"
 
 	"github.com/ECYCloud/ECYCloudNode/api"
 	"github.com/ECYCloud/ECYCloudNode/app/mydispatcher"
@@ -59,8 +58,8 @@ type auditDetector interface {
 // audit rules and ensure userland path is used for stats.
 type dataPathWrapper struct {
 	outbound.Handler
-	pm      policy.Manager
-	sm      stats.Manager
+	pm      *policy.Instance
+	sm      *stats.Instance
 	limiter *limiter.Limiter
 	// ruleMgr provides audit detection
 	ruleMgr auditDetector
@@ -78,7 +77,7 @@ func (w *dataPathWrapper) Tag() string {
 	return w.tag
 }
 
-func (w *dataPathWrapper) Dispatch(ctx context.Context, link *transport.Link) {
+func (w *dataPathWrapper) Dispatch(ctx context.Context, link *buf.Link) {
 	// Force userland path to keep stats/limit in effect
 	if sess := session.InboundFromContext(ctx); sess != nil {
 		sess.CanSpliceCopy = 3
@@ -151,7 +150,7 @@ func (w *dataPathWrapper) Dispatch(ctx context.Context, link *transport.Link) {
 }
 
 // guardDataPath 返回 false 表示连接已被审计或名额拒绝，链路已关闭。
-func guardDataPath(ctx context.Context, link *transport.Link, nodeTag string, lim *limiter.Limiter, ruleMgr auditDetector) bool {
+func guardDataPath(ctx context.Context, link *buf.Link, nodeTag string, lim *limiter.Limiter, ruleMgr auditDetector) bool {
 	sess := session.InboundFromContext(ctx)
 	if sess == nil || sess.User == nil {
 		return true
@@ -262,7 +261,7 @@ type customOutboundWrapper struct {
 	ruleMgr auditDetector
 }
 
-func (w *customOutboundWrapper) Dispatch(ctx context.Context, link *transport.Link) {
+func (w *customOutboundWrapper) Dispatch(ctx context.Context, link *buf.Link) {
 	if sess := session.InboundFromContext(ctx); sess != nil && isECYCloudNodeManagedTag(sess.Tag) {
 		sess.CanSpliceCopy = 3
 		if !guardDataPath(ctx, link, sess.Tag, w.limiter, w.ruleMgr) {
@@ -273,29 +272,22 @@ func (w *customOutboundWrapper) Dispatch(ctx context.Context, link *transport.Li
 }
 
 // AddCustomOutbounds 按配置顺序加入自定义出站，首个仍是内核默认出站。
-func AddCustomOutbounds(server *core.Instance, configs []*core.OutboundHandlerConfig) error {
-	obm, ok := server.GetFeature(outbound.ManagerType()).(outbound.Manager)
-	if !ok {
-		return fmt.Errorf("outbound manager not registered")
-	}
-	md, ok := server.GetFeature(mydispatcher.Type()).(*mydispatcher.DefaultDispatcher)
-	if !ok {
-		return fmt.Errorf("mydispatcher not registered")
-	}
+func AddCustomOutbounds(server *core.Instance, md *mydispatcher.DefaultDispatcher, configs []*core.OutboundHandlerConfig) error {
 	for _, config := range configs {
-		rawHandler, err := core.CreateObject(server, config)
+		handler, err := newOutboundHandler(server, config)
 		if err != nil {
 			return err
 		}
-		handler, ok := rawHandler.(outbound.Handler)
-		if !ok {
-			return fmt.Errorf("not an OutboundHandler: %s", config.Tag)
-		}
-		if err := obm.AddHandler(context.Background(), &customOutboundWrapper{Handler: handler, limiter: md.Limiter, ruleMgr: md.RuleManager}); err != nil {
-			return err
+		if err := server.Outbound.AddHandler(context.Background(), &customOutboundWrapper{Handler: handler, limiter: md.Limiter, ruleMgr: md.RuleManager}); err != nil {
+			return errors.Join(err, handler.Close())
 		}
 	}
 	return nil
+}
+
+// newOutboundHandler 只创建不登记：出站要先套上包装再交给内核的出站管理器。
+func newOutboundHandler(server *core.Instance, config *core.OutboundHandlerConfig) (outbound.Handler, error) {
+	return proxymanoutbound.NewHandler(server.Ctx, config, server.Policy, server.Stats, core.NewOutboundProxy)
 }
 
 func (c *Controller) removeOutbound(tag string) error {
@@ -304,33 +296,18 @@ func (c *Controller) removeOutbound(tag string) error {
 }
 
 func (c *Controller) addInbound(config *core.InboundHandlerConfig) error {
-	rawHandler, err := core.CreateObject(c.server, config)
-	if err != nil {
-		return err
-	}
-	handler, ok := rawHandler.(inbound.Handler)
-	if !ok {
-		return fmt.Errorf("not an InboundHandler: %s", err)
-	}
-	if err := c.ibm.AddHandler(context.Background(), handler); err != nil {
-		return err
-	}
-	return nil
+	return addInboundHandler(c.server, config)
 }
 
 func (c *Controller) addOutbound(config *core.OutboundHandlerConfig) error {
-	rawHandler, err := core.CreateObject(c.server, config)
+	handler, err := newOutboundHandler(c.server, config)
 	if err != nil {
 		return err
-	}
-	handler, ok := rawHandler.(outbound.Handler)
-	if !ok {
-		return fmt.Errorf("not an InboundHandler: %s", err)
 	}
 	// Wrap outbound handler to enforce audit/device limit/rate limit, keep stats
 	// path, and enforce "same node in, same node out" semantics.
 	wrapper := &dataPathWrapper{
-		Handler: handler,
+		Handler: &drainingOutbound{Handler: handler},
 		pm:      c.pm,
 		sm:      c.stm,
 		limiter: c.dispatcher.Limiter,
@@ -342,7 +319,7 @@ func (c *Controller) addOutbound(config *core.OutboundHandlerConfig) error {
 	}
 	log.Infof("Adding outbound handler: configTag=%s handlerTag=%s wrapperTag=%s controllerTag=%s", config.Tag, handler.Tag(), wrapper.Tag(), c.Tag)
 	if err := c.obm.AddHandler(context.Background(), wrapper); err != nil {
-		return err
+		return errors.Join(err, handler.Close())
 	}
 	return nil
 }
@@ -352,12 +329,7 @@ func (c *Controller) addUsers(users []*protocol.User, tag string) error {
 	if err != nil {
 		return fmt.Errorf("no such inbound tag: %s", err)
 	}
-	inboundInstance, ok := handler.(proxy.GetInbound)
-	if !ok {
-		return fmt.Errorf("handler %s has not implemented proxy.GetInbound", tag)
-	}
-
-	userManager, ok := inboundInstance.GetInbound().(proxy.UserManager)
+	userManager, ok := handler.Proxy.(proxy.UserManager)
 	if !ok {
 		return fmt.Errorf("handler %s has not implemented proxy.UserManager", tag)
 	}
@@ -389,14 +361,9 @@ func (c *Controller) removeUsers(users []string, tag string) error {
 	if err != nil {
 		return fmt.Errorf("no such inbound tag: %s", err)
 	}
-	inboundInstance, ok := handler.(proxy.GetInbound)
+	userManager, ok := handler.Proxy.(proxy.UserManager)
 	if !ok {
-		return fmt.Errorf("handler %s is not implement proxy.GetInbound", tag)
-	}
-
-	userManager, ok := inboundInstance.GetInbound().(proxy.UserManager)
-	if !ok {
-		return fmt.Errorf("handler %s is not implement proxy.UserManager", err)
+		return fmt.Errorf("handler %s is not implement proxy.UserManager", tag)
 	}
 	var removeErr error
 	for _, email := range users {

@@ -97,7 +97,7 @@ func (c *snapshotTLS) ListenEarly(conn net.PacketConn, config *quic.Config) (qtl
 }
 func (c *snapshotTLS) ConfigureHTTP3() {}
 
-func newDeviceInbound(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options option.TUICInboundOptions) (adapter.Inbound, error) {
+func (s *TuicService) newDeviceInbound(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options option.TUICInboundOptions) (adapter.Inbound, error) {
 	if options.TLS == nil || !options.TLS.Enabled {
 		return nil, C.ErrTLSRequired
 	}
@@ -119,15 +119,24 @@ func newDeviceInbound(ctx context.Context, router adapter.Router, logger log.Con
 	}
 	settings := h.settings
 	settings.TLSConfig = &snapshotTLS{ServerConfig: tlsConfig, listen: func(conn net.PacketConn, config *quic.Config, early bool) (qtls.Listener, error) {
-		var actual qtls.Listener
-		var err error
-		if early {
-			actual, err = qtls.ListenEarly(conn, tlsConfig, config)
-		} else {
-			actual, err = qtls.Listen(conn, tlsConfig, config)
-		}
+		std, err := tlsConfig.STDConfig()
 		if err != nil {
 			return nil, err
+		}
+		if timeout := tlsConfig.HandshakeTimeout(); timeout > 0 && config.HandshakeIdleTimeout == 0 {
+			config.HandshakeIdleTimeout = timeout
+		}
+		// qtls.Listen 只支持每次随机的重置密钥，重建后认不出旧连接，所以自建 Transport
+		transport := &quic.Transport{Conn: conn, StatelessResetKey: (*quic.StatelessResetKey)(&s.clientInfo.QUICResetKey)}
+		transport.SetSingleUse(true)
+		var actual qtls.Listener
+		if early {
+			actual, err = transport.ListenEarly(std, config)
+		} else {
+			actual, err = transport.Listen(std, config)
+		}
+		if err != nil {
+			return nil, qtls.WrapError(err)
 		}
 		return &dispatchListener{Listener: actual, inbound: h}, nil
 	}}

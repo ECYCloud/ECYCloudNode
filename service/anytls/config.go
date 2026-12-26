@@ -37,7 +37,7 @@ func (s *AnyTLSService) buildSingBox() (*box.Box, string, error) {
 
 	ctx := context.Background()
 	registry := include.InboundRegistry()
-	inbound.Register[option.AnyTLSInboundOptions](registry, "anytls", newDeviceInbound)
+	inbound.Register[option.AnyTLSInboundOptions](registry, "anytls", s.newDeviceInbound)
 	ctx = box.Context(ctx, registry, include.OutboundRegistry(), include.EndpointRegistry(), include.DNSTransportRegistry(), include.ServiceRegistry(), include.CertificateProviderRegistry())
 
 	opts := option.Options{

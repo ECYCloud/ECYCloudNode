@@ -7,12 +7,12 @@ import (
 
 	"github.com/apernet/hysteria/core/v2/server"
 	log "github.com/sirupsen/logrus"
-	"github.com/xtls/xray-core/common/task"
 	"golang.org/x/time/rate"
 
 	"github.com/ECYCloud/ECYCloudNode/api"
 	"github.com/ECYCloud/ECYCloudNode/common/limiter"
 	"github.com/ECYCloud/ECYCloudNode/common/rule"
+	"github.com/ECYCloud/ECYCloudNode/common/task"
 	"github.com/ECYCloud/ECYCloudNode/service/controller"
 )
 
