@@ -5,7 +5,7 @@ go 1.27.5
 godebug multipathtcp=0
 
 require (
-	dario.cat/mergo v1.0.2
+	dario.cat/mergo v1.1.0
 	github.com/anytls/sing-anytls v0.0.13
 	github.com/apernet/hysteria/core/v2 v2.14.1
 	github.com/apernet/hysteria/extras/v2 v2.14.1
