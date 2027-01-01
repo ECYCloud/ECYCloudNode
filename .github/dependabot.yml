@@ -9,6 +9,9 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+    ignore:
+      # 版本须与 Hysteria 要求的一致，随 Hysteria 升级；该分叉的正式标签沿用上游模块名，不能直接引用
+      - dependency-name: "github.com/apernet/quic-go"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
