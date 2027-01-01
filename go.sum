@@ -1825,8 +1825,8 @@ github.com/selectel/domains-go v1.1.0 h1:futG50J43ALLKQAnZk9H9yOtLGnSUh7c5hSvuC5
 github.com/selectel/domains-go v1.1.0/go.mod h1:SugRKfq4sTpnOHquslCpzda72wV8u0cMBHx0C0l+bzA=
 github.com/selectel/go-selvpcclient/v5 v5.0.0 h1:jDlWiP61cFuZVcDslR7S1W/IWZAvEm8CZ9qvxczrax8=
 github.com/selectel/go-selvpcclient/v5 v5.0.0/go.mod h1:ul4sKOkZaO4RXCZVPgIOvNK96kF2bmR4xvr6oewVUec=
-github.com/shirou/gopsutil/v4 v4.26.11 h1:o1ZqIGUDTc3L0t245IEnQI3Yso8EVFunN/Kb2DpqTsc=
-github.com/shirou/gopsutil/v4 v4.26.11/go.mod h1:hBBe7kP+fLoN6mB78ZXDHZ2sYFI25yHyrErDVCvNb2M=
+github.com/shirou/gopsutil/v4 v4.26.12 h1:8pDqPIxqs1OeZ0jsI/33ObxjRwCH6K6wJiss1EWPaME=
+github.com/shirou/gopsutil/v4 v4.26.12/go.mod h1:X1R3SdS0geA1b2JZH4zSMx7tF2Z3vW7gkxs0BMxuMJI=
 github.com/shopspring/decimal v1.6.0 h1:DcTwjCj4tJPLuGZYsR9W0hyX9pQwMIkdo26Ig1T9xX4=
 github.com/shopspring/decimal v1.6.0/go.mod h1:gawqmDU56v4yIKSwfBSFip1HdCCXN8/+DMd9qYNcwME=
 github.com/shurcooL/sanitized_anchor_name v1.0.0/go.mod h1:1NzhyTcUVG4SuEtjjoZeVRXNmyL/1OwPU0+IJeTBvfc=
