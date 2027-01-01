@@ -25,7 +25,7 @@ require (
 	github.com/sagernet/sing-quic v0.7.2-0.20261230081637-f9ebbd469c9a
 	github.com/sagernet/sing-shadowsocks v0.2.9-0.20261222105445-c2a6315dad87
 	github.com/sagernet/sing-tun v0.9.7-0.20261230124841-f1802ede657b
-	github.com/shirou/gopsutil/v4 v4.26.11
+	github.com/shirou/gopsutil/v4 v4.26.12
 	github.com/sirupsen/logrus v1.10.2
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
