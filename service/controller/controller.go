@@ -22,6 +22,7 @@ import (
 	"github.com/ECYCloud/ECYCloudNode/app/mydispatcher"
 	"github.com/ECYCloud/ECYCloudNode/common/limiter"
 	"github.com/ECYCloud/ECYCloudNode/common/mylego"
+	"github.com/ECYCloud/ECYCloudNode/common/realitysite"
 	"github.com/ECYCloud/ECYCloudNode/common/serverstatus"
 	"github.com/ECYCloud/ECYCloudNode/common/task"
 	"github.com/ECYCloud/ECYCloudNode/common/unlockcheck"
@@ -73,6 +74,8 @@ type Controller struct {
 	lastFailureTime     time.Time
 	recoveryMutex       sync.Mutex
 	recoveryInProgress  bool
+	// realitySite is the local website used when REALITY is disguised with the node domain, nil when unused
+	realitySite *realitysite.Site
 }
 
 type periodicTask struct {
@@ -277,6 +280,7 @@ func (c *Controller) Close() error {
 			c.logger.Errorf("Inbound close failed: %s", err)
 		}
 	}
+	c.closeRealitySite()
 	return c.apiClient.CloseTraffic()
 }
 
@@ -548,6 +552,10 @@ func (c *Controller) removeOldTag(oldTag string) (err error) {
 }
 
 func (c *Controller) addNewTag(newNodeInfo *api.NodeInfo) (err error) {
+	newNodeInfo, err = c.withRealitySite(newNodeInfo)
+	if err != nil {
+		return err
+	}
 	inboundConfig, err := InboundBuilder(c.config, newNodeInfo, c.Tag)
 	if err != nil {
 		return err

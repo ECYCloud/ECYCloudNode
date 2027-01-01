@@ -170,7 +170,7 @@ uninstall() {
     rm -f /etc/systemd/system/ECYCloudNode.service
     systemctl daemon-reload
     systemctl reset-failed
-    rm -rf /etc/ECYCloudNode /usr/local/ECYCloudNode
+    rm -rf /etc/ECYCloudNode /usr/local/ECYCloudNode /var/lib/ECYCloudNode-site
 
     echo ""
     echo -e "卸载成功，如果你想删除此脚本，则退出脚本后运行 ${green}rm /usr/bin/ECYCloudNode /usr/bin/ecycloudnode -f${plain} 进行删除"

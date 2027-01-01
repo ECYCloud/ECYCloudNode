@@ -160,8 +160,7 @@ func guardDataPath(ctx context.Context, link *buf.Link, nodeTag string, lim *lim
 	// Resolve destination from session
 	var destStr string
 	var udp bool
-	if outs := session.OutboundsFromContext(ctx); len(outs) > 0 {
-		ob := outs[len(outs)-1]
+	if ob := session.OutboundFromContext(ctx); ob != nil {
 		destStr = ob.Target.String()
 		udp = ob.Target.Network == xnet.Network_UDP
 	}

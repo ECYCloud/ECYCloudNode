@@ -178,6 +178,11 @@ func (l *LegoCMD) RenewCert() (CertPath string, KeyPath string, ok bool, err err
 	return
 }
 
+// ExistingCert returns the paths of the certificate on disk without issuing one
+func (l *LegoCMD) ExistingCert() (certPath string, keyPath string, err error) {
+	return l.checkCertFile(l.C.CertDomain)
+}
+
 // 证书路径只能取自实例：Renew 写到 l.path 下，用包级变量会被后一次 New 覆盖，
 // 多个服务各自持有 LegoCMD 时会查错目录。
 func (l *LegoCMD) checkCertFile(domain string) (string, string, error) {

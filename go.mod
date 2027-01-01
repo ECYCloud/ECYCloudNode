@@ -5,7 +5,7 @@ go 1.27.5
 godebug multipathtcp=0
 
 require (
-	dario.cat/mergo v1.0.2
+	dario.cat/mergo v1.1.0
 	github.com/anytls/sing-anytls v0.0.13
 	github.com/apernet/hysteria/core/v2 v2.14.1
 	github.com/apernet/hysteria/extras/v2 v2.14.1
@@ -20,16 +20,16 @@ require (
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/sagernet/bbolt v0.0.0-20261124060517-2ab7bd6d2bff
 	github.com/sagernet/quic-go v0.61.0-sing-box-mod.16
-	github.com/sagernet/sing v0.9.7-0.20261215065025-7151e5119da6
-	github.com/sagernet/sing-box v1.14.11
-	github.com/sagernet/sing-quic v0.7.2-0.20261222105445-4e091c605615
+	github.com/sagernet/sing v0.9.7-0.20261230095658-58e6c43ce4bb
+	github.com/sagernet/sing-box v1.14.13
+	github.com/sagernet/sing-quic v0.7.2-0.20261230081637-f9ebbd469c9a
 	github.com/sagernet/sing-shadowsocks v0.2.9-0.20261222105445-c2a6315dad87
-	github.com/sagernet/sing-tun v0.9.7-0.20261215065133-72d5a0b1f096
+	github.com/sagernet/sing-tun v0.9.7-0.20261230124841-f1802ede657b
 	github.com/shirou/gopsutil/v4 v4.26.11
 	github.com/sirupsen/logrus v1.10.2
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
-	github.com/xtls/xray-core v1.260327.1-0.20261222153708-cb0b20ee851d
+	github.com/xtls/xray-core v1.260327.1-0.20261231044821-b1ed35bdafa1
 	golang.org/x/crypto v0.62.0
 	golang.org/x/net v0.65.0
 	golang.org/x/time v0.16.0
@@ -296,17 +296,17 @@ require (
 	github.com/sagernet/netlink v0.0.0-20261125120807-b006b90aa077 // indirect
 	github.com/sagernet/nftables v0.3.0-mod.4.0.20261114074246-0b310c3e010b // indirect
 	github.com/sagernet/sing-cloudflared v0.1.4-0.20261215151234-52a3a5dde868 // indirect
-	github.com/sagernet/sing-mux v0.3.10-0.20261222105445-e0956bd0503b // indirect
+	github.com/sagernet/sing-mux v0.3.10-0.20261230102415-5a3948a84c7e // indirect
 	github.com/sagernet/sing-openconnect v0.1.1-0.20261219010209-89c742e08215 // indirect
-	github.com/sagernet/sing-openvpn v0.1.1-0.20261215040643-541f0c235023 // indirect
+	github.com/sagernet/sing-openvpn v0.1.1-0.20261230131937-e84c1c5b34cb // indirect
 	github.com/sagernet/sing-shadowsocks2 v0.2.2-0.20261222105445-5a07ac6276e6 // indirect
-	github.com/sagernet/sing-shadowtls v0.2.2-0.20261130041900-48a23e99c5db // indirect
+	github.com/sagernet/sing-shadowtls v0.2.2-0.20261230081606-84bf1aa59bd2 // indirect
 	github.com/sagernet/sing-snell v0.0.0-20261130040758-408285b2f496 // indirect
 	github.com/sagernet/sing-usbip v0.0.0-20261215065319-9b98aa2e5327 // indirect
 	github.com/sagernet/sing-vmess v0.2.9-0.20261222105445-389585b06e6f // indirect
 	github.com/sagernet/smux v1.5.50-sing-box-mod.1 // indirect
-	github.com/sagernet/tailscale v1.102.1-sing-box-1.14-mod.5.0.20261213132550-c303525bc0f0 // indirect
-	github.com/sagernet/wireguard-go v0.0.8-0.20261213132849-e688beddfd07 // indirect
+	github.com/sagernet/tailscale v1.102.1-sing-box-1.14-mod.5.0.20261224081547-4fb5ace8dccd // indirect
+	github.com/sagernet/wireguard-go v0.0.8-0.20261230030348-fe59096fca7c // indirect
 	github.com/sagernet/ws v0.0.0-20231204124109-acfe8907c854 // indirect
 	github.com/sagikazarmark/locafero v0.12.0 // indirect
 	github.com/scaleway/scaleway-sdk-go v1.39.0 // indirect

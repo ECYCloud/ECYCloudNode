@@ -158,6 +158,7 @@ type REALITYConfig struct {
 	MaxTimeDiff      uint64   `json:"max_time_diff,omitempty"`
 	ShortIds         []string `json:"short_ids,omitempty"`
 	Mldsa65Seed      string   `json:"mldsa65_seed,omitempty"`
+	SelfSite         bool     `json:"self_site,omitempty"`
 }
 
 // UnlockCheckResultPost is the data structure for posting unlock check result

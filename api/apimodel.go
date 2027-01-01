@@ -237,6 +237,8 @@ type REALITYConfig struct {
 	MaxTimeDiff      uint64
 	ShortIds         []string
 	Mldsa65Seed      string
+	// SelfSite makes the node host a local website for ServerNames[0] and use it instead of Dest
+	SelfSite bool
 }
 
 // UnlockCheckConfig represents the streaming unlock check configuration

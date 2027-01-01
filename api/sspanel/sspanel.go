@@ -888,6 +888,7 @@ func (c *APIClient) ParseSSPanelNodeInfo(nodeInfoResponse *NodeInfoResponse) (*a
 			MaxTimeDiff:      r.MaxTimeDiff,
 			ShortIds:         r.ShortIds,
 			Mldsa65Seed:      r.Mldsa65Seed,
+			SelfSite:         r.SelfSite,
 		}
 	}
 
